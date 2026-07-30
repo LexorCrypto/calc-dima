@@ -10,6 +10,35 @@
   <meta name="apple-mobile-web-app-title" content="Calc Dima" />
   <title>Calc Dima — таблица умножения</title>
   <link rel="stylesheet" href="styles.css" />
+  <style>
+    .made-for-dima {
+      flex: 0 0 auto;
+      margin-top: 10px;
+      padding: 8px 4px 2px;
+      color: rgba(232, 233, 255, 0.72);
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.035em;
+      text-align: center;
+    }
+
+    .made-for-dima__heart {
+      display: inline-block;
+      color: #ff6fae;
+      text-shadow: 0 0 14px rgba(255, 111, 174, 0.72);
+      transform-origin: center;
+      animation: dima-heart 1.8s ease-in-out infinite;
+    }
+
+    @keyframes dima-heart {
+      0%, 100% { transform: scale(1); }
+      45% { transform: scale(1.16); }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .made-for-dima__heart { animation: none; }
+    }
+  </style>
 </head>
 <body>
   <div class="space" aria-hidden="true"><div class="nebula nebula--one"></div><div class="nebula nebula--two"></div></div>
@@ -70,6 +99,7 @@
         </div>
 
         <div class="menu-actions"><button class="primary-button" id="start-button" type="button">🚀 Начать игру</button><button class="secondary-button" id="open-tables-button" type="button">📚 Посмотреть все таблицы</button></div>
+        <footer class="made-for-dima">Сделано для Димы <span class="made-for-dima__heart" aria-hidden="true">♥</span></footer>
       </section>
 
       <section class="screen game-screen" id="game-screen" aria-label="Игра">
@@ -105,6 +135,7 @@
           <div class="table-view__title"><div class="table-view__badge" id="viewer-badge">2</div><div class="table-view__copy"><strong id="viewer-heading">Таблица на 2</strong><span>от 1 до 10</span></div></div>
           <div class="facts-grid" id="facts-grid"></div>
         </div>
+        <footer class="made-for-dima">Сделано для Димы <span class="made-for-dima__heart" aria-hidden="true">♥</span></footer>
       </section>
 
       <section class="screen result-screen" id="result-screen" aria-labelledby="result-title">
@@ -112,6 +143,7 @@
         <div class="result-eyebrow" id="result-eyebrow">Миссия выполнена</div><h2 id="result-title">Победа!</h2><p id="result-message">Ты прошёл маршрут без ошибок и добрался до новой планеты.</p>
         <div class="result-stats"><div class="result-stat"><strong id="result-correct">10</strong><span>правильных подряд</span></div><div class="result-stat"><strong id="result-tables">2–9</strong><span>таблицы в игре</span></div></div>
         <div class="result-actions"><button class="primary-button" id="restart-button" type="button">🔁 Играть ещё</button><button class="secondary-button" id="menu-button" type="button">Главное меню</button></div>
+        <footer class="made-for-dima">Сделано для Димы <span class="made-for-dima__heart" aria-hidden="true">♥</span></footer>
       </section>
     </main>
   </div>
