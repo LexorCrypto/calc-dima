@@ -33,7 +33,7 @@ jobs:
           base64 --decode _bootstrap/app.js.gz.b64 | gzip --decompress --stdout > app.js
 
           echo "373d99df7f7dc88d42f075603a96c74b72f71c67004d4493409e09b94dcffe05  styles.css" | sha256sum --check
-          echo "a415e5515f95a53a1280f44185060f750f39ac71b28b2b5cfd248e84656877ec  app.js" | sha256sum --check
+          echo "a38111734421a6709ad7e4483c10cdd1c0fa49fde1ed7b6c036e294cd7a94019  app.js" | sha256sum --check
           touch .nojekyll
 
       - name: Configure GitHub Pages
