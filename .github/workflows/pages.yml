@@ -1,0 +1,63 @@
+name: Publish Calc Dima
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Materialize the game
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -f _bootstrap/calc-dima.html.gz.b64 ]]; then
+            base64 --decode _bootstrap/calc-dima.html.gz.b64 | gzip --decompress --stdout > index.html
+          fi
+
+          expected="3e43ae5b941f7b110d6671ad7f52e542028bd91519a993612d27392d8db8ee6c"
+          actual="$(sha256sum index.html | awk '{print $1}')"
+          [[ "$actual" == "$expected" ]]
+          touch .nojekyll
+
+      - name: Save readable game source to main
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -n "$(git status --porcelain -- index.html .nojekyll)" ]]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add index.html .nojekyll
+            git commit -m "Materialize Calc Dima game"
+            git push
+          fi
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload site artifact
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: .
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
