@@ -25,6 +25,17 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v6
 
+      - name: Build mobile game assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          base64 --decode _bootstrap/styles.css.gz.b64 | gzip --decompress --stdout > styles.css
+          base64 --decode _bootstrap/app.js.gz.b64 | gzip --decompress --stdout > app.js
+
+          echo "b94005b4722c2e3ef6db43108a08035e321dc74cc8003fe618452f2688a539c0  styles.css" | sha256sum --check
+          echo "e4c37da5f2fb8991268adfb98cee05475b81ebd991ba9211be24f141e8ed0c4c  app.js" | sha256sum --check
+          touch .nojekyll
+
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
 
