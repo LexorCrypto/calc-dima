@@ -12,6 +12,38 @@ export type Problem = {
   operator: "×" | "÷";
 };
 
+export type AchievementStats = {
+  totalCorrect: number;
+  multiplicationCorrect: number;
+  divisionCorrect: number;
+  greenZoneCorrect: number;
+  bestStreak: number;
+  multiplicationWins: number;
+  divisionWins: number;
+  perfectWins: number;
+  multiplicationTables: number[];
+  divisionTables: number[];
+  hardMultiplicationWins: number;
+  hardDivisionWins: number;
+  claimedAchievementIds: string[];
+};
+
+export const createInitialAchievementStats = (): AchievementStats => ({
+  totalCorrect: 0,
+  multiplicationCorrect: 0,
+  divisionCorrect: 0,
+  greenZoneCorrect: 0,
+  bestStreak: 0,
+  multiplicationWins: 0,
+  divisionWins: 0,
+  perfectWins: 0,
+  multiplicationTables: [],
+  divisionTables: [],
+  hardMultiplicationWins: 0,
+  hardDivisionWins: 0,
+  claimedAchievementIds: []
+});
+
 type GameStore = {
   mode: OperationMode;
   screen: ScreenName;
@@ -26,6 +58,7 @@ type GameStore = {
   locked: boolean;
   resultWon: boolean;
   resultCorrect: number;
+  achievementStats: AchievementStats;
   setMode: (mode: OperationMode) => void;
   setScreen: (screen: ScreenName) => void;
   setDifficulty: (difficulty: DifficultyKey) => void;
@@ -39,11 +72,12 @@ type GameStore = {
   setLocked: (locked: boolean) => void;
   setResultWon: (won: boolean) => void;
   setResultCorrect: (correct: number) => void;
+  setAchievementStats: (stats: AchievementStats) => void;
 };
 
 type PersistedGameState = Pick<
   GameStore,
-  "mode" | "difficulty" | "selectedTables" | "viewerTable" | "sound"
+  "mode" | "difficulty" | "selectedTables" | "viewerTable" | "sound" | "achievementStats"
 >;
 
 export const useGameStore = create<GameStore>()(
@@ -62,6 +96,7 @@ export const useGameStore = create<GameStore>()(
       locked: false,
       resultWon: true,
       resultCorrect: 0,
+      achievementStats: createInitialAchievementStats(),
       setMode: (mode) => set({ mode }),
       setScreen: (screen) => set({ screen }),
       setDifficulty: (difficulty) => set({ difficulty }),
@@ -76,7 +111,8 @@ export const useGameStore = create<GameStore>()(
       setCurrent: (current) => set({ current }),
       setLocked: (locked) => set({ locked }),
       setResultWon: (resultWon) => set({ resultWon }),
-      setResultCorrect: (resultCorrect) => set({ resultCorrect })
+      setResultCorrect: (resultCorrect) => set({ resultCorrect }),
+      setAchievementStats: (achievementStats) => set({ achievementStats })
     }),
     {
       name: "calc-dima-game",
@@ -88,7 +124,8 @@ export const useGameStore = create<GameStore>()(
         difficulty: state.difficulty,
         selectedTables: state.selectedTables,
         viewerTable: state.viewerTable,
-        sound: state.sound
+        sound: state.sound,
+        achievementStats: state.achievementStats
       })
     }
   )

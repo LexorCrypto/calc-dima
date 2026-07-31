@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import {
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -11,10 +12,21 @@ import {
 } from "react";
 import { useShallow } from "zustand/react/shallow";
 import {
+  type AchievementStats,
   type DifficultyKey,
   type Problem,
   useGameStore
 } from "@/store/useGameStore";
+import {
+  ACHIEVEMENTS,
+  type AchievementDefinition,
+  claimAchievementPrize,
+  getUnlockedAchievements,
+  isAchievementClaimed,
+  isAchievementUnlocked,
+  recordCorrectAnswer,
+  recordMissionWin
+} from "@/lib/achievements";
 
 type ToneName = "tap" | "key" | "delete" | "empty" | "start" | "correct" | "wrong" | "win" | "lose";
 
@@ -29,6 +41,7 @@ const DIFFICULTIES: Record<DifficultyKey, { label: string; target: number }> = {
 const ALL_TABLES = [2, 3, 4, 5, 6, 7, 8, 9] as const;
 const MODE_FLIP_HALF_MS = 750;
 const MODE_FLIP_SETTLE_MS = MODE_FLIP_HALF_MS * 2 + 40;
+const QUESTION_TIMER_MS = 6000;
 
 const TONE_PATTERNS: Record<ToneName, ToneStep[]> = {
   tap: [[410, 0.05, 0, "sine", 0.018]],
@@ -179,6 +192,7 @@ export default function SpaceMathGame() {
     locked,
     resultWon,
     resultCorrect,
+    achievementStats,
     setMode,
     setScreen,
     setDifficulty,
@@ -191,7 +205,8 @@ export default function SpaceMathGame() {
     setCurrent,
     setLocked,
     setResultWon,
-    setResultCorrect
+    setResultCorrect,
+    setAchievementStats
   } = useGameStore(useShallow((state) => ({
     mode: state.mode,
     screen: state.screen,
@@ -206,6 +221,7 @@ export default function SpaceMathGame() {
     locked: state.locked,
     resultWon: state.resultWon,
     resultCorrect: state.resultCorrect,
+    achievementStats: state.achievementStats,
     setMode: state.setMode,
     setScreen: state.setScreen,
     setDifficulty: state.setDifficulty,
@@ -218,7 +234,8 @@ export default function SpaceMathGame() {
     setCurrent: state.setCurrent,
     setLocked: state.setLocked,
     setResultWon: state.setResultWon,
-    setResultCorrect: state.setResultCorrect
+    setResultCorrect: state.setResultCorrect,
+    setAchievementStats: state.setAchievementStats
   })));
   const [feedback, setFeedback] = useState("Набери ответ на клавиатуре");
   const [feedbackKind, setFeedbackKind] = useState<"" | "is-good" | "is-bad">("");
@@ -230,12 +247,18 @@ export default function SpaceMathGame() {
   const [heroAnimating, setHeroAnimating] = useState(false);
   const [modeFlipPhase, setModeFlipPhase] = useState<"idle" | "out" | "in">("idle");
   const [soundAnimating, setSoundAnimating] = useState(false);
+  const [achievementsOpen, setAchievementsOpen] = useState(false);
+  const [selectedAchievement, setSelectedAchievement] = useState<AchievementDefinition | null>(null);
+  const [achievementCelebration, setAchievementCelebration] = useState<AchievementDefinition | null>(null);
+  const [questionTimeLeft, setQuestionTimeLeft] = useState(QUESTION_TIMER_MS);
 
   const deckRef = useRef<Problem[]>([]);
   const audioContextRef = useRef<AudioContext | null>(null);
   const timersRef = useRef<number[]>([]);
   const lastTableTapRef = useRef({ number: 0, time: 0 });
   const lastHeroTapRef = useRef(0);
+  const achievementQueueRef = useRef<AchievementDefinition[]>([]);
+  const questionStartedAtRef = useRef<number | null>(null);
 
   const later = useCallback((callback: () => void, delay: number) => {
     const timer = window.setTimeout(callback, delay);
@@ -301,6 +324,16 @@ export default function SpaceMathGame() {
 
   const target = DIFFICULTIES[difficulty].target;
   const progress = Math.min(100, (streak / target) * 100);
+  const unlockedAchievements = useMemo(
+    () => getUnlockedAchievements(achievementStats),
+    [achievementStats]
+  );
+  const timerZone = questionTimeLeft > 4000
+    ? "green"
+    : questionTimeLeft > 2000
+      ? "yellow"
+      : "gray";
+  const timerProgress = Math.max(0, Math.min(100, (questionTimeLeft / QUESTION_TIMER_MS) * 100));
 
   const formatTables = useCallback((tables = sortedTables) => {
     if (tables.length === ALL_TABLES.length) return "2–9";
@@ -338,6 +371,51 @@ export default function SpaceMathGame() {
     });
   }, [sound]);
 
+  const updateAchievementProgress = useCallback((
+    update: (stats: AchievementStats) => AchievementStats
+  ) => {
+    const previousStats = useGameStore.getState().achievementStats;
+    const previouslyUnlocked = new Set(
+      getUnlockedAchievements(previousStats).map((achievement) => achievement.id)
+    );
+    const nextStats = update(previousStats);
+    setAchievementStats(nextStats);
+
+    const newlyUnlocked = ACHIEVEMENTS.filter((achievement) => (
+      isAchievementUnlocked(achievement, nextStats)
+      && !previouslyUnlocked.has(achievement.id)
+    ));
+    if (!newlyUnlocked.length) return;
+
+    setAchievementCelebration((activeAchievement) => {
+      if (activeAchievement) {
+        achievementQueueRef.current.push(...newlyUnlocked);
+        return activeAchievement;
+      }
+      const [firstAchievement, ...queuedAchievements] = newlyUnlocked;
+      achievementQueueRef.current.push(...queuedAchievements);
+      return firstAchievement;
+    });
+  }, [setAchievementStats]);
+
+  const dismissAchievementCelebration = useCallback(() => {
+    setAchievementCelebration(achievementQueueRef.current.shift() ?? null);
+  }, []);
+
+  const claimSelectedPrize = useCallback(() => {
+    if (!selectedAchievement) return;
+    const currentStats = useGameStore.getState().achievementStats;
+    if (
+      !isAchievementUnlocked(selectedAchievement, currentStats)
+      || isAchievementClaimed(selectedAchievement, currentStats)
+    ) return;
+
+    setAchievementStats(claimAchievementPrize(currentStats, selectedAchievement.id));
+    playTone("correct");
+    vibrate([20, 30, 20]);
+    showToast("Приз отмечен как полученный!");
+  }, [playTone, selectedAchievement, setAchievementStats, showToast]);
+
   const makeDeck = useCallback(() => {
     const nextDeck: Problem[] = [];
     sortedTables.forEach((table) => {
@@ -363,6 +441,7 @@ export default function SpaceMathGame() {
     setFeedback("Набери ответ на клавиатуре");
     setFeedbackKind("");
     setQuestionState("");
+    setQuestionTimeLeft(QUESTION_TIMER_MS);
   }, [makeDeck, setAnswer, setCurrent, setLocked]);
 
   const startGame = useCallback(() => {
@@ -382,8 +461,15 @@ export default function SpaceMathGame() {
     setResultCorrect(correct);
     setScreen("result");
     playTone(won ? "win" : "lose");
-    if (won) setConfettiSeed((seed) => seed + 1);
-  }, [playTone, setResultCorrect, setResultWon, setScreen]);
+    if (won) {
+      updateAchievementProgress((stats) => recordMissionWin(stats, {
+        mode,
+        difficulty,
+        perfect: lives === 3
+      }));
+      setConfettiSeed((seed) => seed + 1);
+    }
+  }, [difficulty, lives, mode, playTone, setResultCorrect, setResultWon, setScreen, updateAchievementProgress]);
 
   const submitAnswer = useCallback(() => {
     if (locked || !current) return;
@@ -397,6 +483,16 @@ export default function SpaceMathGame() {
     const numericAnswer = Number(answer);
     if (numericAnswer === current.answer) {
       const nextStreak = streak + 1;
+      const answerTime = questionStartedAtRef.current === null
+        ? QUESTION_TIMER_MS
+        : performance.now() - questionStartedAtRef.current;
+      const practicedTable = mode === "multiplication" ? current.left : current.right;
+      updateAchievementProgress((stats) => recordCorrectAnswer(stats, {
+        mode,
+        table: practicedTable,
+        streak: nextStreak,
+        greenZone: answerTime <= 2000
+      }));
       setStreak(nextStreak);
       setResultCorrect(nextStreak);
       setFeedback("Верно! Ракета летит дальше");
@@ -424,7 +520,7 @@ export default function SpaceMathGame() {
     later(() => setFlashKind(""), 620);
     if (nextLives <= 0) later(() => finishGame(false, 0), 980);
     else later(nextQuestion, 980);
-  }, [answer, current, finishGame, later, lives, locked, nextQuestion, playTone, setLives, setLocked, setResultCorrect, setStreak, showToast, streak, target]);
+  }, [answer, current, finishGame, later, lives, locked, mode, nextQuestion, playTone, setLives, setLocked, setResultCorrect, setStreak, showToast, streak, target, updateAchievementProgress]);
 
   const appendDigit = useCallback((digit: string) => {
     if (locked) return;
@@ -446,7 +542,42 @@ export default function SpaceMathGame() {
   }, [locked, playTone, setAnswer]);
 
   useEffect(() => {
+    if (
+      screen !== "game"
+      || !current
+      || locked
+      || achievementsOpen
+      || achievementCelebration
+    ) {
+      questionStartedAtRef.current = null;
+      return;
+    }
+
+    questionStartedAtRef.current = performance.now();
+    const timer = window.setInterval(() => {
+      if (questionStartedAtRef.current === null) return;
+      const elapsed = performance.now() - questionStartedAtRef.current;
+      const remaining = Math.max(0, QUESTION_TIMER_MS - elapsed);
+      setQuestionTimeLeft(remaining);
+      if (remaining <= 0) window.clearInterval(timer);
+    }, 50);
+
+    return () => window.clearInterval(timer);
+  }, [achievementCelebration, achievementsOpen, current, locked, screen]);
+
+  useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (achievementCelebration) {
+        if (event.key === "Escape") dismissAchievementCelebration();
+        return;
+      }
+      if (achievementsOpen) {
+        if (event.key === "Escape") {
+          if (selectedAchievement) setSelectedAchievement(null);
+          else setAchievementsOpen(false);
+        }
+        return;
+      }
       if (screen !== "game") return;
       if (/^[0-9]$/.test(event.key)) {
         event.preventDefault();
@@ -464,7 +595,7 @@ export default function SpaceMathGame() {
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [appendDigit, deleteDigit, screen, setLocked, setScreen, submitAnswer]);
+  }, [achievementCelebration, achievementsOpen, appendDigit, deleteDigit, dismissAchievementCelebration, screen, selectedAchievement, setLocked, setScreen, submitAnswer]);
 
   const chooseDifficulty = (key: DifficultyKey) => {
     setDifficulty(key);
@@ -614,6 +745,21 @@ export default function SpaceMathGame() {
   }, [confettiSeed]);
 
   const gameModeLabel = mode === "multiplication" ? "Умножение" : "Деление";
+  const claimedAchievementsCount = ACHIEVEMENTS.filter((achievement) => (
+    isAchievementClaimed(achievement, achievementStats)
+  )).length;
+  const selectedAchievementProgress = selectedAchievement?.progress(achievementStats);
+  const selectedAchievementUnlocked = selectedAchievement
+    ? isAchievementUnlocked(selectedAchievement, achievementStats)
+    : false;
+  const selectedAchievementClaimed = selectedAchievement
+    ? isAchievementClaimed(selectedAchievement, achievementStats)
+    : false;
+  const timerZoneLabel = timerZone === "green"
+    ? "Быстрый ответ"
+    : timerZone === "yellow"
+      ? "Хороший темп"
+      : "Спокойно, подумай";
 
   return (
     <>
@@ -728,16 +874,40 @@ export default function SpaceMathGame() {
               <div className="selection-summary" aria-live="polite">{selectionSummary}</div>
             </section>
 
-            <div className="menu-orbit" aria-hidden="true">
-              <div className="menu-orbit__path" />
-              <span className="menu-orbit__planet menu-orbit__planet--one" />
-              <span className="menu-orbit__planet menu-orbit__planet--two" />
-              <span className="menu-orbit__planet menu-orbit__planet--three" />
-              <span className="menu-orbit__rocket">🚀</span>
-              <div className="menu-orbit__message">
-                <strong>Твой маршрут готов</strong>
-                <span>Серия ответов двигает ракету вперёд</span>
-              </div>
+            <div className="menu-orbit">
+              <div className="menu-orbit__path" aria-hidden="true" />
+              <span className="menu-orbit__planet menu-orbit__planet--one" aria-hidden="true" />
+              <span className="menu-orbit__planet menu-orbit__planet--two" aria-hidden="true" />
+              <span className="menu-orbit__planet menu-orbit__planet--three" aria-hidden="true" />
+              <span className="menu-orbit__rocket" aria-hidden="true">🚀</span>
+              <button
+                className="achievement-dock"
+                type="button"
+                aria-label={`Открыть ачивки. Получено ${unlockedAchievements.length} из ${ACHIEVEMENTS.length}`}
+                onClick={() => {
+                  setAchievementsOpen(true);
+                  setSelectedAchievement(null);
+                  playTone("tap");
+                }}
+              >
+                <span className="achievement-dock__art" aria-hidden="true">
+                  {ACHIEVEMENTS.slice(0, 3).map((achievement, index) => (
+                    <Image
+                      className={`achievement-dock__image achievement-dock__image--${index + 1}`}
+                      src={achievement.image}
+                      alt=""
+                      width={44}
+                      height={44}
+                      key={achievement.id}
+                    />
+                  ))}
+                </span>
+                <span className="achievement-dock__copy">
+                  <strong>Ачивки</strong>
+                  <span>{unlockedAchievements.length} из {ACHIEVEMENTS.length} открыто</span>
+                </span>
+                <span className="achievement-dock__count" aria-hidden="true">{claimedAchievementsCount} ✓</span>
+              </button>
             </div>
 
             <div className="menu-actions">
@@ -777,6 +947,21 @@ export default function SpaceMathGame() {
 
             <div className={`question-card ${questionState}`}>
               <div className="question-label">Реши пример · {gameModeLabel.toLowerCase()}</div>
+              <div
+                className={`question-timer is-${timerZone}`}
+                aria-label={`${timerZoneLabel}. Осталось ${(questionTimeLeft / 1000).toFixed(1)} секунды`}
+              >
+                <div className="question-timer__copy">
+                  <span>{timerZoneLabel}</span>
+                  <strong>{(questionTimeLeft / 1000).toFixed(1)} с</strong>
+                </div>
+                <div className="question-timer__track" aria-hidden="true">
+                  <div
+                    className="question-timer__fill"
+                    style={{ "--timer-progress": `${timerProgress}%` } as CSSProperties}
+                  />
+                </div>
+              </div>
               <div className="equation">
                 <span>{current?.left ?? 4}</span>
                 <span className="equation__times">{current?.operator ?? modeCopy.symbol}</span>
@@ -849,6 +1034,194 @@ export default function SpaceMathGame() {
           </section>
         </main>
       </div>
+
+      {achievementsOpen && (
+        <div
+          className="achievement-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="achievements-title"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              setAchievementsOpen(false);
+              setSelectedAchievement(null);
+            }
+          }}
+        >
+          <section className="achievement-panel">
+            <header className="achievement-panel__header">
+              <div>
+                <span className="achievement-panel__eyebrow">Космическая коллекция</span>
+                <h2 id="achievements-title">Ачивки Димы</h2>
+                <p>{unlockedAchievements.length} открыто · {claimedAchievementsCount} призов получено</p>
+              </div>
+              <button
+                className="achievement-close"
+                type="button"
+                aria-label="Закрыть ачивки"
+                onClick={() => {
+                  setAchievementsOpen(false);
+                  setSelectedAchievement(null);
+                }}
+              >
+                ×
+              </button>
+            </header>
+
+            {selectedAchievement ? (
+              <div className="achievement-detail">
+                <button
+                  className="achievement-back"
+                  type="button"
+                  onClick={() => setSelectedAchievement(null)}
+                >
+                  ← Все ачивки
+                </button>
+                <div className={`achievement-detail__image rarity-${selectedAchievement.rarity.toLowerCase()}`}>
+                  <Image
+                    src={selectedAchievement.image}
+                    alt={`Значок ачивки «${selectedAchievement.title}»`}
+                    width={220}
+                    height={220}
+                    priority
+                  />
+                  {selectedAchievementClaimed && (
+                    <span className="achievement-check achievement-check--large" aria-label="Приз получен">✓</span>
+                  )}
+                </div>
+                <span className="achievement-rarity">{selectedAchievement.rarity}</span>
+                <h3>{selectedAchievement.title}</h3>
+                <p className="achievement-detail__description">{selectedAchievement.description}</p>
+                <div className="achievement-detail__reward">{selectedAchievement.reward} ₽</div>
+                <div className="achievement-progress">
+                  <div className="achievement-progress__copy">
+                    <span>{selectedAchievementUnlocked ? "Достижение выполнено" : "Прогресс"}</span>
+                    <strong>{selectedAchievementProgress?.current ?? 0} / {selectedAchievementProgress?.target ?? 1}</strong>
+                  </div>
+                  <div className="achievement-progress__track">
+                    <span
+                      style={{
+                        "--achievement-progress": `${Math.min(
+                          100,
+                          ((selectedAchievementProgress?.current ?? 0)
+                            / (selectedAchievementProgress?.target ?? 1)) * 100
+                        )}%`
+                      } as CSSProperties}
+                    />
+                  </div>
+                </div>
+
+                {selectedAchievementUnlocked ? (
+                  <div className="achievement-congratulations">
+                    <strong>Поздравляем!</strong>
+                    <p>{selectedAchievement.congratulations}</p>
+                    {selectedAchievementClaimed ? (
+                      <div className="achievement-prize-received">
+                        <span aria-hidden="true">✓</span>
+                        Приз получен
+                      </div>
+                    ) : (
+                      <>
+                        <p className="achievement-parent-note">
+                          Обратись к папе за получением приза.
+                        </p>
+                        <button
+                          className="achievement-claim"
+                          type="button"
+                          onClick={claimSelectedPrize}
+                        >
+                          Приз получен
+                        </button>
+                      </>
+                    )}
+                  </div>
+                ) : (
+                  <p className="achievement-locked-note">Продолжай тренироваться — ачивка уже на горизонте!</p>
+                )}
+              </div>
+            ) : (
+              <div className="achievement-grid">
+                {ACHIEVEMENTS.map((achievement) => {
+                  const achievementProgress = achievement.progress(achievementStats);
+                  const unlocked = isAchievementUnlocked(achievement, achievementStats);
+                  const claimed = isAchievementClaimed(achievement, achievementStats);
+                  const percent = Math.min(
+                    100,
+                    (achievementProgress.current / achievementProgress.target) * 100
+                  );
+
+                  return (
+                    <button
+                      className={`achievement-card${unlocked ? " is-unlocked" : " is-locked"}${claimed ? " is-claimed" : ""}`}
+                      type="button"
+                      key={achievement.id}
+                      onClick={() => {
+                        setSelectedAchievement(achievement);
+                        playTone("tap");
+                      }}
+                    >
+                      <span className="achievement-card__image">
+                        <Image
+                          src={achievement.image}
+                          alt=""
+                          width={84}
+                          height={84}
+                        />
+                        {claimed && <span className="achievement-check" aria-hidden="true">✓</span>}
+                      </span>
+                      <span className="achievement-card__copy">
+                        <span className="achievement-card__topline">
+                          <span className="achievement-card__rarity">{achievement.rarity}</span>
+                          <strong>{achievement.reward} ₽</strong>
+                        </span>
+                        <span className="achievement-card__title">{achievement.title}</span>
+                        <span className="achievement-card__description">{achievement.description}</span>
+                        <span className="achievement-card__progress">
+                          <span style={{ "--achievement-progress": `${percent}%` } as CSSProperties} />
+                        </span>
+                        <span className="achievement-card__status">
+                          {claimed
+                            ? "✓ Приз получен"
+                            : unlocked
+                              ? "Открыта — забери приз"
+                              : `${achievementProgress.current} / ${achievementProgress.target}`}
+                        </span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        </div>
+      )}
+
+      {achievementCelebration && (
+        <div className="achievement-celebration" role="dialog" aria-modal="true" aria-labelledby="achievement-celebration-title">
+          <div className="achievement-celebration__glow" aria-hidden="true" />
+          <section className="achievement-celebration__card">
+            <span className="achievement-celebration__eyebrow">Новая ачивка!</span>
+            <Image
+              src={achievementCelebration.image}
+              alt={`Значок ачивки «${achievementCelebration.title}»`}
+              width={210}
+              height={210}
+              priority
+            />
+            <h2 id="achievement-celebration-title">{achievementCelebration.title}</h2>
+            <p>{achievementCelebration.congratulations}</p>
+            <strong className="achievement-celebration__reward">Награда: {achievementCelebration.reward} ₽</strong>
+            <p className="achievement-celebration__parent-note">Обратись к папе за получением приза.</p>
+            <button
+              className="achievement-celebration__button"
+              type="button"
+              onClick={dismissAchievementCelebration}
+            >
+              Отлично!
+            </button>
+          </section>
+        </div>
+      )}
 
       <div className="fx-layer" aria-hidden="true">
         {confettiPieces.map((piece) => (
