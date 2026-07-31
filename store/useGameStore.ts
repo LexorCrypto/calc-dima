@@ -16,15 +16,26 @@ export type AchievementStats = {
   totalCorrect: number;
   multiplicationCorrect: number;
   divisionCorrect: number;
+  timedCorrect: number;
+  timedMultiplicationCorrect: number;
+  timedDivisionCorrect: number;
   greenZoneCorrect: number;
+  yellowZoneCorrect: number;
+  grayZoneCorrect: number;
   bestStreak: number;
+  bestTimedStreak: number;
   multiplicationWins: number;
   divisionWins: number;
   perfectWins: number;
+  timedPerfectWins: number;
   multiplicationTables: number[];
   divisionTables: number[];
+  timedMultiplicationTables: number[];
+  timedDivisionTables: number[];
   hardMultiplicationWins: number;
   hardDivisionWins: number;
+  hardTimedMultiplicationWins: number;
+  hardTimedDivisionWins: number;
   claimedAchievementIds: string[];
 };
 
@@ -32,15 +43,26 @@ export const createInitialAchievementStats = (): AchievementStats => ({
   totalCorrect: 0,
   multiplicationCorrect: 0,
   divisionCorrect: 0,
+  timedCorrect: 0,
+  timedMultiplicationCorrect: 0,
+  timedDivisionCorrect: 0,
   greenZoneCorrect: 0,
+  yellowZoneCorrect: 0,
+  grayZoneCorrect: 0,
   bestStreak: 0,
+  bestTimedStreak: 0,
   multiplicationWins: 0,
   divisionWins: 0,
   perfectWins: 0,
+  timedPerfectWins: 0,
   multiplicationTables: [],
   divisionTables: [],
+  timedMultiplicationTables: [],
+  timedDivisionTables: [],
   hardMultiplicationWins: 0,
   hardDivisionWins: 0,
+  hardTimedMultiplicationWins: 0,
+  hardTimedDivisionWins: 0,
   claimedAchievementIds: []
 });
 
@@ -131,7 +153,18 @@ export const useGameStore = create<GameStore>()(
         sound: state.sound,
         timedMode: state.timedMode,
         achievementStats: state.achievementStats
-      })
+      }),
+      merge: (persistedState, currentState) => {
+        const storedState = persistedState as Partial<PersistedGameState>;
+        return {
+          ...currentState,
+          ...storedState,
+          achievementStats: {
+            ...currentState.achievementStats,
+            ...storedState.achievementStats
+          }
+        };
+      }
     }
   )
 );

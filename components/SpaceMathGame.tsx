@@ -20,6 +20,7 @@ import {
 import {
   ACHIEVEMENTS,
   type AchievementDefinition,
+  type TimedAnswerZone,
   claimAchievementPrize,
   getAchievementProgress,
   getUnlockedAchievements,
@@ -471,11 +472,12 @@ export default function SpaceMathGame() {
       updateAchievementProgress((stats) => recordMissionWin(stats, {
         mode,
         difficulty,
-        perfect: lives === 3
+        perfect: lives === 3,
+        timedMode
       }));
       setConfettiSeed((seed) => seed + 1);
     }
-  }, [difficulty, lives, mode, playTone, setResultCorrect, setResultWon, setScreen, updateAchievementProgress]);
+  }, [difficulty, lives, mode, playTone, setResultCorrect, setResultWon, setScreen, timedMode, updateAchievementProgress]);
 
   const submitAnswer = useCallback(() => {
     if (locked || !current) return;
@@ -492,12 +494,19 @@ export default function SpaceMathGame() {
       const answerTime = questionStartedAtRef.current === null
         ? QUESTION_TIMER_MS
         : performance.now() - questionStartedAtRef.current;
+      const timedZone: TimedAnswerZone | null = !timedMode
+        ? null
+        : answerTime <= TIMER_ZONE_MS
+          ? "green"
+          : answerTime <= TIMER_ZONE_MS * 2
+            ? "yellow"
+            : "gray";
       const practicedTable = mode === "multiplication" ? current.left : current.right;
       updateAchievementProgress((stats) => recordCorrectAnswer(stats, {
         mode,
         table: practicedTable,
         streak: nextStreak,
-        greenZone: timedMode && answerTime <= TIMER_ZONE_MS
+        timedZone
       }));
       setStreak(nextStreak);
       setResultCorrect(nextStreak);

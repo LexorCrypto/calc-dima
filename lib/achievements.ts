@@ -33,111 +33,121 @@ const capped = (current: number, target: number) => ({
   target
 });
 
+const compoundProgress = (...ratios: number[]) => capped(
+  Math.floor(Math.min(...ratios) * 100),
+  100
+);
+
+export type TimedAnswerZone = "green" | "yellow" | "gray";
+
 export const ACHIEVEMENTS: AchievementDefinition[] = [
   {
     id: "first-signal",
-    title: "Первый маршрут",
-    description: "Дай 10 правильных ответов в любых миссиях.",
-    congratulations: "Первый маршрут пройден — десять верных сигналов приняты!",
+    title: "Хроно-курсант",
+    description: "Дай 50 правильных ответов в режиме на время.",
+    congratulations: "Пятьдесят ответов под отсчёт — ты приручил космический хронометр!",
     rarity: "Обычная",
     reward: 100,
     image: firstSignalImage,
-    progress: (stats) => capped(stats.totalCorrect, 10)
+    progress: (stats) => capped(stats.timedCorrect, 50)
   },
   {
     id: "star-multiplier",
     title: "Звёздный множитель",
-    description: "Реши 25 примеров на умножение.",
-    congratulations: "Двадцать пять умножений зажгли целое созвездие!",
+    description: "Реши 75 примеров на умножение в режиме на время.",
+    congratulations: "Семьдесят пять быстрых умножений зажгли целое созвездие!",
     rarity: "Обычная",
     reward: 200,
     image: starMultiplierImage,
-    progress: (stats) => capped(stats.multiplicationCorrect, 25)
+    progress: (stats) => capped(stats.timedMultiplicationCorrect, 75)
   },
   {
     id: "division-master",
     title: "Мастер деления",
-    description: "Реши 25 примеров на деление.",
-    congratulations: "Ты без остатка разделил двадцать пять космических кристаллов!",
+    description: "Реши 75 примеров на деление в режиме на время.",
+    congratulations: "Семьдесят пять делений под отсчёт — космические кристаллы разделены без остатка!",
     rarity: "Обычная",
     reward: 300,
     image: divisionMasterImage,
-    progress: (stats) => capped(stats.divisionCorrect, 25)
+    progress: (stats) => capped(stats.timedDivisionCorrect, 75)
   },
   {
     id: "green-flash",
     title: "Зелёная вспышка",
-    description: "В режиме на время дай 15 ответов в зелёной зоне.",
-    congratulations: "Пятнадцать молниеносных ответов — ты быстрее звёздного света!",
+    description: "Дай 60 правильных ответов за первые 4 секунды — в зелёной зоне.",
+    congratulations: "Шестьдесят молниеносных ответов — ты быстрее звёздного света!",
     rarity: "Редкая",
     reward: 400,
     image: greenFlashImage,
-    progress: (stats) => capped(stats.greenZoneCorrect, 15)
+    progress: (stats) => capped(stats.greenZoneCorrect, 60)
   },
   {
     id: "combo-engine",
-    title: "Комбо-двигатель",
-    description: "Собери серию из 20 правильных ответов без ошибки.",
-    congratulations: "Двадцать ответов подряд — комбо-двигатель вышел на полную мощность!",
+    title: "Жёлтый навигатор",
+    description: "Дай 50 правильных ответов с 4-й по 8-ю секунду — в жёлтой зоне.",
+    congratulations: "Пятьдесят точных решений в жёлтой зоне — навигатор ведёт тебя без ошибок!",
     rarity: "Редкая",
     reward: 500,
-    image: comboEngineImage,
-    progress: (stats) => capped(stats.bestStreak, 20)
+    image: multiplicationOrbitImage,
+    progress: (stats) => capped(stats.yellowZoneCorrect, 50)
   },
   {
     id: "multiplication-orbit",
-    title: "Орбита умножения",
-    description: "Победи в трёх миссиях умножения.",
-    congratulations: "Три миссии умножения завершены — орбита покорена!",
-    rarity: "Редкая",
+    title: "Серая выдержка",
+    description: "Дай 40 правильных ответов после 8-й секунды — в серой зоне.",
+    congratulations: "Сорок ответов на последних секундах — твоя выдержка крепче метеорита!",
+    rarity: "Эпическая",
     reward: 600,
-    image: multiplicationOrbitImage,
-    progress: (stats) => capped(stats.multiplicationWins, 3)
+    image: divisionOrbitImage,
+    progress: (stats) => capped(stats.grayZoneCorrect, 40)
   },
   {
     id: "division-orbit",
-    title: "Орбита деления",
-    description: "Победи в трёх миссиях деления.",
-    congratulations: "Три миссии деления завершены — ты командир этой орбиты!",
+    title: "Комбо-двигатель",
+    description: "В режиме на время реши 30 примеров подряд без единой ошибки.",
+    congratulations: "Тридцать быстрых ответов подряд — комбо-двигатель вышел на сверхсветовую мощность!",
     rarity: "Эпическая",
     reward: 700,
-    image: divisionOrbitImage,
-    progress: (stats) => capped(stats.divisionWins, 3)
+    image: comboEngineImage,
+    progress: (stats) => capped(stats.bestTimedStreak, 30)
   },
   {
     id: "crystal-shield",
     title: "Кристальный щит",
-    description: "Трижды заверши миссию, сохранив все три жизни.",
-    congratulations: "Три идеальных полёта — кристальный щит стал несокрушимым!",
+    description: "Десять раз заверши миссию на время, сохранив все три жизни.",
+    congratulations: "Десять идеальных полётов под отсчёт — кристальный щит стал несокрушимым!",
     rarity: "Эпическая",
     reward: 800,
     image: crystalShieldImage,
-    progress: (stats) => capped(stats.perfectWins, 3)
+    progress: (stats) => capped(stats.timedPerfectWins, 10)
   },
   {
     id: "galactic-atlas",
     title: "Галактический атлас",
-    description: "Реши 200 примеров и открой все таблицы 2–9 в обоих режимах.",
-    congratulations: "Двести примеров и все шестнадцать маршрутов нанесены на карту!",
+    description: "Реши 500 примеров на время и пройди таблицы 2–9 в умножении и делении.",
+    congratulations: "Пятьсот быстрых решений и все шестнадцать маршрутов нанесены на карту!",
     rarity: "Эпическая",
     reward: 900,
     image: galacticAtlasImage,
-    progress: (stats) => capped(Math.floor(Math.min(
-      stats.totalCorrect / 200,
-      (stats.multiplicationTables.length + stats.divisionTables.length) / 16
-    ) * 100), 100)
+    progress: (stats) => compoundProgress(
+      stats.timedCorrect / 500,
+      (stats.timedMultiplicationTables.length + stats.timedDivisionTables.length) / 16
+    )
   },
   {
     id: "double-crown",
     title: "Двойная корона",
-    description: "Дважды победи сложный режим в умножении и дважды — в делении.",
-    congratulations: "По две сложные победы в обеих галактиках — двойная корона твоя!",
+    description: "На время выиграй по 7 сложных миссий в обоих режимах и дай по 75 ответов в каждой зоне.",
+    congratulations: "Сложные миссии умножения и деления покорены, а все три зоны пройдены — двойная корона твоя!",
     rarity: "Легендарная",
     reward: 1000,
     image: doubleCrownImage,
-    progress: (stats) => capped(
-      Math.min(stats.hardMultiplicationWins, 2) + Math.min(stats.hardDivisionWins, 2),
-      4
+    progress: (stats) => compoundProgress(
+      stats.hardTimedMultiplicationWins / 7,
+      stats.hardTimedDivisionWins / 7,
+      stats.greenZoneCorrect / 75,
+      stats.yellowZoneCorrect / 75,
+      stats.grayZoneCorrect / 75
     )
   }
 ];
@@ -185,7 +195,7 @@ export const recordCorrectAnswer = (
     mode: OperationMode;
     table: number;
     streak: number;
-    greenZone: boolean;
+    timedZone: TimedAnswerZone | null;
   }
 ): AchievementStats => {
   const tableKey = options.mode === "multiplication"
@@ -194,15 +204,33 @@ export const recordCorrectAnswer = (
   const practicedTables = stats[tableKey].includes(options.table)
     ? stats[tableKey]
     : [...stats[tableKey], options.table].sort((left, right) => left - right);
+  const timedTableKey = options.mode === "multiplication"
+    ? "timedMultiplicationTables"
+    : "timedDivisionTables";
+  const timedPracticedTables = !options.timedZone || stats[timedTableKey].includes(options.table)
+    ? stats[timedTableKey]
+    : [...stats[timedTableKey], options.table].sort((left, right) => left - right);
+  const isTimed = options.timedZone !== null;
 
   return {
     ...stats,
     totalCorrect: stats.totalCorrect + 1,
     multiplicationCorrect: stats.multiplicationCorrect + Number(options.mode === "multiplication"),
     divisionCorrect: stats.divisionCorrect + Number(options.mode === "division"),
-    greenZoneCorrect: stats.greenZoneCorrect + Number(options.greenZone),
+    timedCorrect: stats.timedCorrect + Number(isTimed),
+    timedMultiplicationCorrect: stats.timedMultiplicationCorrect
+      + Number(isTimed && options.mode === "multiplication"),
+    timedDivisionCorrect: stats.timedDivisionCorrect
+      + Number(isTimed && options.mode === "division"),
+    greenZoneCorrect: stats.greenZoneCorrect + Number(options.timedZone === "green"),
+    yellowZoneCorrect: stats.yellowZoneCorrect + Number(options.timedZone === "yellow"),
+    grayZoneCorrect: stats.grayZoneCorrect + Number(options.timedZone === "gray"),
     bestStreak: Math.max(stats.bestStreak, options.streak),
-    [tableKey]: practicedTables
+    bestTimedStreak: isTimed
+      ? Math.max(stats.bestTimedStreak, options.streak)
+      : stats.bestTimedStreak,
+    [tableKey]: practicedTables,
+    [timedTableKey]: timedPracticedTables
   };
 };
 
@@ -212,14 +240,20 @@ export const recordMissionWin = (
     mode: OperationMode;
     difficulty: DifficultyKey;
     perfect: boolean;
+    timedMode: boolean;
   }
 ): AchievementStats => ({
   ...stats,
   multiplicationWins: stats.multiplicationWins + Number(options.mode === "multiplication"),
   divisionWins: stats.divisionWins + Number(options.mode === "division"),
   perfectWins: stats.perfectWins + Number(options.perfect),
+  timedPerfectWins: stats.timedPerfectWins + Number(options.timedMode && options.perfect),
   hardMultiplicationWins: stats.hardMultiplicationWins
     + Number(options.mode === "multiplication" && options.difficulty === "hard"),
   hardDivisionWins: stats.hardDivisionWins
-    + Number(options.mode === "division" && options.difficulty === "hard")
+    + Number(options.mode === "division" && options.difficulty === "hard"),
+  hardTimedMultiplicationWins: stats.hardTimedMultiplicationWins
+    + Number(options.timedMode && options.mode === "multiplication" && options.difficulty === "hard"),
+  hardTimedDivisionWins: stats.hardTimedDivisionWins
+    + Number(options.timedMode && options.mode === "division" && options.difficulty === "hard")
 });
