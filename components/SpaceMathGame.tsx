@@ -1,0 +1,784 @@
+"use client";
+
+import {
+  type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState
+} from "react";
+import { useShallow } from "zustand/react/shallow";
+import {
+  type DifficultyKey,
+  type Problem,
+  useGameStore
+} from "@/store/useGameStore";
+
+type ToneName = "tap" | "key" | "delete" | "empty" | "start" | "correct" | "wrong" | "win" | "lose";
+
+type ToneStep = [frequency: number, duration: number, offset: number, oscillator: OscillatorType, volume: number];
+
+const DIFFICULTIES: Record<DifficultyKey, { label: string; target: number }> = {
+  easy: { label: "Легко", target: 10 },
+  medium: { label: "Средне", target: 20 },
+  hard: { label: "Сложно", target: 40 }
+};
+
+const ALL_TABLES = [2, 3, 4, 5, 6, 7, 8, 9] as const;
+
+const TONE_PATTERNS: Record<ToneName, ToneStep[]> = {
+  tap: [[410, 0.05, 0, "sine", 0.018]],
+  key: [[300, 0.045, 0, "sine", 0.018]],
+  delete: [[220, 0.06, 0, "triangle", 0.02]],
+  empty: [[170, 0.07, 0, "square", 0.015]],
+  start: [[330, 0.1, 0, "sine", 0.025], [495, 0.12, 0.09, "sine", 0.026], [660, 0.15, 0.19, "sine", 0.026]],
+  correct: [[523, 0.1, 0, "sine", 0.035], [659, 0.11, 0.08, "sine", 0.035], [784, 0.15, 0.16, "sine", 0.034]],
+  wrong: [[190, 0.15, 0, "sawtooth", 0.026], [145, 0.18, 0.1, "sawtooth", 0.022]],
+  win: [[523, 0.14, 0, "sine", 0.035], [659, 0.14, 0.12, "sine", 0.035], [784, 0.14, 0.24, "sine", 0.035], [1047, 0.28, 0.36, "sine", 0.035]],
+  lose: [[330, 0.14, 0, "triangle", 0.025], [247, 0.2, 0.13, "triangle", 0.024]]
+};
+
+function vibrate(pattern: number | number[]) {
+  window.navigator.vibrate?.(pattern);
+}
+
+function pseudoRandom(seed: number, index: number, salt: number) {
+  const value = Math.sin(seed * 12.9898 + index * 78.233 + salt * 37.719) * 43758.5453;
+  return value - Math.floor(value);
+}
+
+function SpeakerOnIcon() {
+  return (
+    <svg className="sound-icon sound-icon--on" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M3 9v6h4l5 4V5L7 9H3Zm13.5 3A4.5 4.5 0 0 0 14 7.95v8.1A4.5 4.5 0 0 0 16.5 12Zm0-8.2v2.1A7 7 0 0 1 20 12a7 7 0 0 1-3.5 6.1v2.1A9 9 0 0 0 22 12a9 9 0 0 0-5.5-8.2Z" />
+    </svg>
+  );
+}
+
+function SpeakerOffIcon() {
+  return (
+    <svg className="sound-icon sound-icon--off" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="m4.3 3 16.7 16.7-1.4 1.4-3.3-3.3A9 9 0 0 1 14 19.9v-2.1c.3-.2.6-.4.9-.7L12 14.2V19l-5-4H3V9h2.8L2.9 6.1 4.3 3ZM12 5v4.2L8.7 5.9 12 3v2Zm4.5 2.9A7 7 0 0 1 20 14c0 .7-.1 1.4-.3 2l-1.7-1.7c0-.1 0-.2 0-.3 0-1.7-.8-3.2-2.1-4.1V7.9h.6Z" />
+    </svg>
+  );
+}
+
+function ExitIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M10 17v-3H3v-4h7V7l5 5-5 5Zm2-14h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7v-2h7V5h-7V3Z" />
+    </svg>
+  );
+}
+
+function DeleteIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M22 3H7c-.7 0-1.3.3-1.7.8L0 12l5.3 8.2c.4.5 1 .8 1.7.8h15V3Zm-3.4 12.2-1.4 1.4-3.2-3.2-3.2 3.2-1.4-1.4 3.2-3.2-3.2-3.2 1.4-1.4 3.2 3.2 3.2-3.2 1.4 1.4-3.2 3.2 3.2 3.2Z" />
+    </svg>
+  );
+}
+
+function ConfirmIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="m9.2 17.2-4.4-4.4-2 2L9.2 21 22 8.2l-2-2-10.8 11Z" />
+    </svg>
+  );
+}
+
+export default function SpaceMathGame() {
+  const {
+    mode,
+    screen,
+    difficulty,
+    selectedTables,
+    viewerTable,
+    sound,
+    lives,
+    streak,
+    answer,
+    current,
+    locked,
+    resultWon,
+    resultCorrect,
+    setMode,
+    setScreen,
+    setDifficulty,
+    setSelectedTables,
+    setViewerTable,
+    setSound,
+    setLives,
+    setStreak,
+    setAnswer,
+    setCurrent,
+    setLocked,
+    setResultWon,
+    setResultCorrect
+  } = useGameStore(useShallow((state) => ({
+    mode: state.mode,
+    screen: state.screen,
+    difficulty: state.difficulty,
+    selectedTables: state.selectedTables,
+    viewerTable: state.viewerTable,
+    sound: state.sound,
+    lives: state.lives,
+    streak: state.streak,
+    answer: state.answer,
+    current: state.current,
+    locked: state.locked,
+    resultWon: state.resultWon,
+    resultCorrect: state.resultCorrect,
+    setMode: state.setMode,
+    setScreen: state.setScreen,
+    setDifficulty: state.setDifficulty,
+    setSelectedTables: state.setSelectedTables,
+    setViewerTable: state.setViewerTable,
+    setSound: state.setSound,
+    setLives: state.setLives,
+    setStreak: state.setStreak,
+    setAnswer: state.setAnswer,
+    setCurrent: state.setCurrent,
+    setLocked: state.setLocked,
+    setResultWon: state.setResultWon,
+    setResultCorrect: state.setResultCorrect
+  })));
+  const [feedback, setFeedback] = useState("Набери ответ на клавиатуре");
+  const [feedbackKind, setFeedbackKind] = useState<"" | "is-good" | "is-bad">("");
+  const [questionState, setQuestionState] = useState<"" | "is-correct" | "is-wrong">("");
+  const [toast, setToast] = useState("");
+  const [toastVisible, setToastVisible] = useState(false);
+  const [flashKind, setFlashKind] = useState<"" | "good" | "bad">("");
+  const [confettiSeed, setConfettiSeed] = useState(0);
+  const [heroAnimating, setHeroAnimating] = useState(false);
+  const [modeFlipping, setModeFlipping] = useState(false);
+  const [soundAnimating, setSoundAnimating] = useState(false);
+
+  const deckRef = useRef<Problem[]>([]);
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const timersRef = useRef<number[]>([]);
+  const lastTableTapRef = useRef({ number: 0, time: 0 });
+  const lastHeroTapRef = useRef(0);
+
+  const later = useCallback((callback: () => void, delay: number) => {
+    const timer = window.setTimeout(callback, delay);
+    timersRef.current.push(timer);
+    return timer;
+  }, []);
+
+  useEffect(() => {
+    const hydrateStore = async () => {
+      try {
+        if (!window.localStorage.getItem("calc-dima-game")) {
+          const savedDifficulty = window.localStorage.getItem("calcDimaDifficulty") as DifficultyKey | null;
+          const savedMode = window.localStorage.getItem("calcDimaMode");
+          const savedTables = JSON.parse(window.localStorage.getItem("calcDimaTables") ?? "[]") as number[];
+          const validTables = savedTables.map(Number).filter((number) => ALL_TABLES.includes(number as (typeof ALL_TABLES)[number]));
+          const savedViewerTable = Number(window.localStorage.getItem("calcDimaViewerTable") ?? "2");
+          useGameStore.setState({
+            difficulty: savedDifficulty && DIFFICULTIES[savedDifficulty] ? savedDifficulty : "easy",
+            mode: savedMode === "division" ? "division" : "multiplication",
+            selectedTables: validTables.length ? validTables : [...ALL_TABLES],
+            viewerTable: ALL_TABLES.includes(savedViewerTable as (typeof ALL_TABLES)[number]) ? savedViewerTable : 2,
+            sound: window.localStorage.getItem("calcDimaSound") !== "off"
+          });
+        }
+        await useGameStore.persist.rehydrate();
+      } catch {
+        // Defaults keep the game usable when storage is unavailable.
+      }
+    };
+    void hydrateStore();
+  }, []);
+
+  useEffect(() => {
+    const timers = timersRef.current;
+    return () => {
+      timers.forEach((timer) => window.clearTimeout(timer));
+      audioContextRef.current?.close().catch(() => undefined);
+    };
+  }, []);
+
+  const sortedTables = useMemo(
+    () => [...selectedTables].sort((a, b) => a - b),
+    [selectedTables]
+  );
+
+  const modeCopy = mode === "multiplication"
+    ? {
+        eyebrow: "Миссия начинается",
+        title: "Покори умножение!",
+        description: "Выбери режим и отправляй ракету к новой планете.",
+        symbol: "×",
+        tablesTitle: "Какие таблицы?",
+        doubleTap: "Двойной тап — перейти к делению"
+      }
+    : {
+        eyebrow: "Миссия деления",
+        title: "Покори деление!",
+        description: "Дели без остатка и прокладывай новый космический маршрут.",
+        symbol: "÷",
+        tablesTitle: "Какие делители?",
+        doubleTap: "Двойной тап — вернуться к умножению"
+      };
+
+  const target = DIFFICULTIES[difficulty].target;
+  const progress = Math.min(100, (streak / target) * 100);
+
+  const formatTables = useCallback((tables = sortedTables) => {
+    if (tables.length === ALL_TABLES.length) return "2–9";
+    if (tables.length <= 4) return tables.join(", ");
+    return `${tables.slice(0, 3).join(", ")} +${tables.length - 3}`;
+  }, [sortedTables]);
+
+  const showToast = useCallback((message: string) => {
+    setToast(message);
+    setToastVisible(true);
+    later(() => setToastVisible(false), 1700);
+  }, [later]);
+
+  const playTone = useCallback((name: ToneName, force = false) => {
+    if (!sound && !force) return;
+    const AudioContextClass = window.AudioContext
+      ?? (window as typeof window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioContextClass) return;
+    const context = audioContextRef.current ?? new AudioContextClass();
+    audioContextRef.current = context;
+    if (context.state === "suspended") void context.resume();
+
+    TONE_PATTERNS[name].forEach(([frequency, duration, offset, oscillatorType, volume]) => {
+      const start = context.currentTime + offset;
+      const oscillator = context.createOscillator();
+      const gain = context.createGain();
+      oscillator.type = oscillatorType;
+      oscillator.frequency.setValueAtTime(frequency, start);
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(volume, start + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+      oscillator.connect(gain).connect(context.destination);
+      oscillator.start(start);
+      oscillator.stop(start + duration + 0.03);
+    });
+  }, [sound]);
+
+  const makeDeck = useCallback(() => {
+    const nextDeck: Problem[] = [];
+    sortedTables.forEach((table) => {
+      for (let factor = 2; factor <= 9; factor += 1) {
+        nextDeck.push(mode === "multiplication"
+          ? { left: table, right: factor, answer: table * factor, operator: "×" }
+          : { left: table * factor, right: table, answer: factor, operator: "÷" });
+      }
+    });
+    for (let index = nextDeck.length - 1; index > 0; index -= 1) {
+      const randomIndex = Math.floor(Math.random() * (index + 1));
+      [nextDeck[index], nextDeck[randomIndex]] = [nextDeck[randomIndex], nextDeck[index]];
+    }
+    return nextDeck;
+  }, [mode, sortedTables]);
+
+  const nextQuestion = useCallback(() => {
+    if (!deckRef.current.length) deckRef.current = makeDeck();
+    const problem = deckRef.current.pop() ?? null;
+    setCurrent(problem);
+    setAnswer("");
+    setLocked(false);
+    setFeedback("Набери ответ на клавиатуре");
+    setFeedbackKind("");
+    setQuestionState("");
+  }, [makeDeck, setAnswer, setCurrent, setLocked]);
+
+  const startGame = useCallback(() => {
+    deckRef.current = makeDeck();
+    setLives(3);
+    setStreak(0);
+    setAnswer("");
+    setLocked(false);
+    setResultCorrect(0);
+    setScreen("game");
+    nextQuestion();
+    playTone("start");
+  }, [makeDeck, nextQuestion, playTone, setAnswer, setLives, setLocked, setResultCorrect, setScreen, setStreak]);
+
+  const finishGame = useCallback((won: boolean, correct: number) => {
+    setResultWon(won);
+    setResultCorrect(correct);
+    setScreen("result");
+    playTone(won ? "win" : "lose");
+    if (won) setConfettiSeed((seed) => seed + 1);
+  }, [playTone, setResultCorrect, setResultWon, setScreen]);
+
+  const submitAnswer = useCallback(() => {
+    if (locked || !current) return;
+    if (!answer) {
+      showToast("Сначала набери ответ");
+      playTone("empty");
+      return;
+    }
+
+    setLocked(true);
+    const numericAnswer = Number(answer);
+    if (numericAnswer === current.answer) {
+      const nextStreak = streak + 1;
+      setStreak(nextStreak);
+      setResultCorrect(nextStreak);
+      setFeedback("Верно! Ракета летит дальше");
+      setFeedbackKind("is-good");
+      setQuestionState("is-correct");
+      setFlashKind("good");
+      setConfettiSeed((seed) => seed + 1);
+      playTone("correct");
+      vibrate([18, 25, 18]);
+      later(() => setFlashKind(""), 620);
+      if (nextStreak >= target) later(() => finishGame(true, nextStreak), 760);
+      else later(nextQuestion, 680);
+      return;
+    }
+
+    const nextLives = lives - 1;
+    setLives(nextLives);
+    setStreak(0);
+    setFeedback(`Правильный ответ: ${current.answer}`);
+    setFeedbackKind("is-bad");
+    setQuestionState("is-wrong");
+    setFlashKind("bad");
+    playTone("wrong");
+    vibrate([55, 35, 70]);
+    later(() => setFlashKind(""), 620);
+    if (nextLives <= 0) later(() => finishGame(false, 0), 980);
+    else later(nextQuestion, 980);
+  }, [answer, current, finishGame, later, lives, locked, nextQuestion, playTone, setLives, setLocked, setResultCorrect, setStreak, showToast, streak, target]);
+
+  const appendDigit = useCallback((digit: string) => {
+    if (locked) return;
+    if (answer.length >= 2) {
+      playTone("empty");
+      showToast("Ответ уже состоит из двух цифр");
+      return;
+    }
+    setAnswer((value) => value === "0" ? digit : `${value}${digit}`);
+    playTone("key");
+    vibrate(6);
+  }, [answer.length, locked, playTone, setAnswer, showToast]);
+
+  const deleteDigit = useCallback(() => {
+    if (locked) return;
+    setAnswer((value) => value.slice(0, -1));
+    playTone("delete");
+    vibrate(6);
+  }, [locked, playTone, setAnswer]);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (screen !== "game") return;
+      if (/^[0-9]$/.test(event.key)) {
+        event.preventDefault();
+        appendDigit(event.key);
+      } else if (event.key === "Backspace" || event.key === "Delete") {
+        event.preventDefault();
+        deleteDigit();
+      } else if (event.key === "Enter") {
+        event.preventDefault();
+        submitAnswer();
+      } else if (event.key === "Escape") {
+        setLocked(true);
+        setScreen("menu");
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [appendDigit, deleteDigit, screen, setLocked, setScreen, submitAnswer]);
+
+  const chooseDifficulty = (key: DifficultyKey) => {
+    setDifficulty(key);
+    playTone("tap");
+    vibrate(10);
+  };
+
+  const toggleTable = (number: number) => {
+    const nextTables = new Set(selectedTables);
+    if (nextTables.has(number)) {
+      if (nextTables.size === 1) {
+        showToast("Нужно оставить хотя бы одну таблицу");
+        playTone("empty");
+        return;
+      }
+      nextTables.delete(number);
+    } else {
+      nextTables.add(number);
+    }
+    setSelectedTables([...nextTables].sort((a, b) => a - b));
+    playTone("tap");
+    vibrate(8);
+  };
+
+  const selectOnlyTable = (number: number) => {
+    setSelectedTables([number]);
+    showToast(mode === "multiplication"
+      ? `Тренируем только таблицу на ${number}`
+      : `Тренируем только деление на ${number}`);
+    playTone("tap");
+    vibrate([12, 24, 12]);
+  };
+
+  const handleTableTap = (number: number, now: number) => {
+    const lastTap = lastTableTapRef.current;
+    const isDoubleTap = lastTap.number === number && now - lastTap.time <= 360;
+    lastTableTapRef.current = isDoubleTap ? { number: 0, time: 0 } : { number, time: now };
+    if (isDoubleTap) selectOnlyTable(number);
+    else toggleTable(number);
+  };
+
+  const toggleAllTables = () => {
+    const nextTables = selectedTables.length === ALL_TABLES.length ? [2] : [...ALL_TABLES];
+    setSelectedTables(nextTables);
+    playTone("tap");
+    vibrate(8);
+  };
+
+  const switchOperationMode = () => {
+    if (modeFlipping) return;
+    setModeFlipping(true);
+    playTone("start");
+    vibrate([20, 40, 20]);
+    later(() => {
+      const nextMode = mode === "multiplication" ? "division" : "multiplication";
+      setMode(nextMode);
+      showToast(nextMode === "division" ? "Открыта миссия деления!" : "Возвращаемся к умножению!");
+      setScreen("menu");
+    }, 340);
+    later(() => setModeFlipping(false), 760);
+  };
+
+  const activateHero = (now: number) => {
+    setHeroAnimating(false);
+    window.requestAnimationFrame(() => setHeroAnimating(true));
+    later(() => setHeroAnimating(false), 950);
+    const isDoubleTap = now - lastHeroTapRef.current <= 420;
+    lastHeroTapRef.current = isDoubleTap ? 0 : now;
+    if (isDoubleTap) switchOperationMode();
+    else {
+      playTone("start");
+      vibrate([18, 28, 18]);
+      showToast(mode === "multiplication"
+        ? "Планета умножения заряжена!"
+        : "Планета деления заряжена!");
+    }
+  };
+
+  const handleHeroKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    event.preventDefault();
+    activateHero(event.timeStamp);
+  };
+
+  const toggleSound = () => {
+    const nextSound = !sound;
+    setSound(nextSound);
+    setSoundAnimating(false);
+    window.requestAnimationFrame(() => setSoundAnimating(true));
+    later(() => setSoundAnimating(false), 420);
+    vibrate(12);
+    if (nextSound) playTone("tap", true);
+  };
+
+  const selectViewerTable = (number: number) => {
+    setViewerTable(number);
+    playTone("tap");
+  };
+
+  const facts = useMemo(() => Array.from({ length: 10 }, (_, index) => {
+    const factor = index + 1;
+    return mode === "multiplication"
+      ? { expression: `${factor} × ${viewerTable}`, result: factor * viewerTable }
+      : { expression: `${factor * viewerTable} ÷ ${viewerTable}`, result: factor };
+  }), [mode, viewerTable]);
+
+  const selectionSummary = selectedTables.length === ALL_TABLES.length
+    ? mode === "multiplication"
+      ? "Выбраны все таблицы от 2 до 9"
+      : "Выбраны все делители от 2 до 9"
+    : mode === "multiplication"
+      ? `В игре: ${sortedTables.map((number) => `на ${number}`).join(", ")}`
+      : `Делим на: ${sortedTables.join(", ")}`;
+
+  const confettiPieces = useMemo(() => {
+    if (!confettiSeed) return [];
+    const colors = ["#72f0ba", "#66e9ff", "#c1adff", "#ffbd6b", "#ff70ae"];
+    return Array.from({ length: 24 }, (_, index) => ({
+      id: `${confettiSeed}-${index}`,
+      color: colors[index % colors.length],
+      left: `${45 + pseudoRandom(confettiSeed, index, 1) * 10}%`,
+      top: `${30 + pseudoRandom(confettiSeed, index, 2) * 8}%`,
+      drift: `${(pseudoRandom(confettiSeed, index, 3) - 0.5) * 260}px`,
+      fall: `${130 + pseudoRandom(confettiSeed, index, 4) * 240}px`,
+      spin: `${(pseudoRandom(confettiSeed, index, 5) - 0.5) * 900}deg`,
+      delay: `${pseudoRandom(confettiSeed, index, 6) * 80}ms`
+    }));
+  }, [confettiSeed]);
+
+  const gameModeLabel = mode === "multiplication" ? "Умножение" : "Деление";
+
+  return (
+    <>
+      <div className="space" aria-hidden="true">
+        <div className="nebula nebula--one" />
+        <div className="nebula nebula--two" />
+      </div>
+
+      <div className="app" data-mode={mode}>
+        <header className="app-header">
+          <div className="brand" aria-label="Calc Dima">
+            <div className="brand__mark" aria-hidden="true">
+              <svg viewBox="0 0 64 64">
+                <path fill="currentColor" d="M37.5 7.8c9.2 2 16.6 9.4 18.7 18.6-9.5 9.4-19.2 16.5-31.2 22l-9.4-9.4c5.5-12 12.6-21.7 21.9-31.2Zm4.2 10.7a6.3 6.3 0 1 0 0 12.6 6.3 6.3 0 0 0 0-12.6Z" />
+                <path fill="#66e9ff" d="m19.2 37.7 7.1 7.1-4.8 9.5-6.6-6.6 4.3-10Zm17.1-17.1 7.1 7.1-11 4.2-4.2-4.2 8.1-7.1Z" opacity=".9" />
+                <path fill="#ffbd6b" d="M14.4 43.5c-5.8 1.3-8.8 4.9-10.6 10.8 5.9-1.8 9.5-4.8 10.8-10.6l-.2-.2Z" />
+              </svg>
+            </div>
+            <div className="brand__copy">
+              <div className="brand__name">Calc Dima</div>
+              <div className="brand__tag">{gameModeLabel.toLowerCase()} в космосе</div>
+            </div>
+          </div>
+
+          <div className="header-actions">
+            <button
+              className={`icon-button${sound ? "" : " is-muted"}${soundAnimating ? " is-toggling" : ""}`}
+              id="sound-button"
+              type="button"
+              aria-label={sound ? "Выключить звук" : "Включить звук"}
+              aria-pressed={sound}
+              onClick={toggleSound}
+            >
+              <SpeakerOnIcon />
+              <SpeakerOffIcon />
+            </button>
+            {screen !== "menu" && screen !== "result" && (
+              <button
+                className="nav-button"
+                type="button"
+                aria-label={screen === "tables" ? "Вернуться в главное меню" : "Выйти в главное меню"}
+                onClick={() => {
+                  setLocked(true);
+                  setScreen("menu");
+                  playTone("tap");
+                }}
+              >
+                <ExitIcon />
+                <span>{screen === "tables" ? "Назад" : "Выйти"}</span>
+              </button>
+            )}
+          </div>
+        </header>
+
+        <main className={`viewport${modeFlipping ? " is-mode-flipping" : ""}`}>
+          <section className={`screen menu-screen${screen === "menu" ? " is-active" : ""}`} aria-labelledby="menu-title">
+            <div
+              className={`hero${heroAnimating ? " is-launching" : ""}`}
+              role="button"
+              tabIndex={0}
+              aria-label={`${modeCopy.title}. ${modeCopy.doubleTap}`}
+              onClick={(event) => activateHero(event.timeStamp)}
+              onKeyDown={handleHeroKeyDown}
+            >
+              <div className="hero__planet" aria-hidden="true"><span>{modeCopy.symbol}</span></div>
+              <div className="hero__copy">
+                <div className="hero__eyebrow">{modeCopy.eyebrow}</div>
+                <h1 id="menu-title">{modeCopy.title}</h1>
+                <p>{modeCopy.description}</p>
+                <span className="mode-switch-hint select-none">{modeCopy.doubleTap}</span>
+              </div>
+            </div>
+
+            <section className="option-card" aria-labelledby="difficulty-title">
+              <div className="option-head">
+                <div className="option-title" id="difficulty-title"><span className="option-title__icon">⚡</span> Сложность</div>
+                <div className="option-hint">правильных подряд</div>
+              </div>
+              <div className="difficulty-grid">
+                {(Object.keys(DIFFICULTIES) as DifficultyKey[]).map((key) => (
+                  <button
+                    className="difficulty-button"
+                    type="button"
+                    key={key}
+                    aria-pressed={difficulty === key}
+                    onClick={() => chooseDifficulty(key)}
+                  >
+                    <strong>{DIFFICULTIES[key].label}</strong>
+                    <span>{DIFFICULTIES[key].target} ответов</span>
+                  </button>
+                ))}
+              </div>
+            </section>
+
+            <section className="option-card" aria-labelledby="tables-title">
+              <div className="option-head">
+                <div className="option-title" id="tables-title"><span className="option-title__icon">{modeCopy.symbol}</span> {modeCopy.tablesTitle}</div>
+                <button className="select-all" type="button" onClick={toggleAllTables}>
+                  {selectedTables.length === ALL_TABLES.length ? "Только 2" : "Выбрать все"}
+                </button>
+              </div>
+              <div className="tables-picker" aria-label={mode === "multiplication" ? "Выбор таблиц умножения" : "Выбор таблиц деления"}>
+                {ALL_TABLES.map((number) => (
+                  <button
+                    className="table-chip"
+                    type="button"
+                    key={number}
+                    aria-pressed={selectedTables.includes(number)}
+                    aria-label={`${mode === "multiplication" ? "Таблица умножения на" : "Деление на"} ${number}. Двойное нажатие выбирает только эту таблицу`}
+                    onClick={(event) => handleTableTap(number, event.timeStamp)}
+                  >
+                    {number}
+                  </button>
+                ))}
+              </div>
+              <div className="selection-summary" aria-live="polite">{selectionSummary}</div>
+            </section>
+
+            <div className="menu-orbit" aria-hidden="true">
+              <div className="menu-orbit__path" />
+              <span className="menu-orbit__planet menu-orbit__planet--one" />
+              <span className="menu-orbit__planet menu-orbit__planet--two" />
+              <span className="menu-orbit__planet menu-orbit__planet--three" />
+              <span className="menu-orbit__rocket">🚀</span>
+              <div className="menu-orbit__message">
+                <strong>Твой маршрут готов</strong>
+                <span>Серия ответов двигает ракету вперёд</span>
+              </div>
+            </div>
+
+            <div className="menu-actions">
+              <button className="primary-button" type="button" onClick={startGame}>🚀 Начать игру</button>
+              <button className="secondary-button" type="button" onClick={() => { setScreen("tables"); playTone("tap"); }}>
+                📚 Посмотреть все таблицы
+              </button>
+            </div>
+            <footer className="made-for-dima">Сделано для Димы <span className="made-for-dima__heart" aria-hidden="true">♥</span></footer>
+          </section>
+
+          <section className={`screen game-screen${screen === "game" ? " is-active" : ""}`} aria-label={`${gameModeLabel}: игра`}>
+            <div className="game-meta">
+              <div className="meta-block">
+                <div className="meta-label">{mode === "multiplication" ? "Таблицы" : "Делители"}</div>
+                <div className="meta-value">{formatTables()}</div>
+              </div>
+              <div>
+                <div className="meta-label meta-label--center">Энергия</div>
+                <div className="lives" aria-label={`Осталось жизней: ${lives}`}>
+                  {[0, 1, 2].map((index) => <span className={`crystal${index >= lives ? " is-lost" : ""}`} key={index} />)}
+                </div>
+              </div>
+              <div className="meta-block meta-block--right">
+                <div className="meta-label">Режим</div>
+                <div className="meta-value">{DIFFICULTIES[difficulty].label} · {target}</div>
+              </div>
+            </div>
+
+            <div className="progress-shell">
+              <div className="progress-copy"><span>Серия без ошибок</span><strong>{streak} / {target}</strong></div>
+              <div className="progress-track" style={{ "--progress": `${progress}%` } as CSSProperties}>
+                <div className="progress-fill" />
+                <div className="progress-rocket" aria-hidden="true">🚀</div>
+              </div>
+            </div>
+
+            <div className={`question-card ${questionState}`}>
+              <div className="question-label">Реши пример · {gameModeLabel.toLowerCase()}</div>
+              <div className="equation">
+                <span>{current?.left ?? 4}</span>
+                <span className="equation__times">{current?.operator ?? modeCopy.symbol}</span>
+                <span>{current?.right ?? 8}</span>
+              </div>
+              <div className={`answer-display${answer ? "" : " is-empty"}`} aria-live="polite">{answer || "?"}</div>
+              <div className={`feedback ${feedbackKind}`} aria-live="assertive">{feedback}</div>
+            </div>
+
+            <div className="keypad" aria-label="Калькуляторная клавиатура">
+              {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((digit) => (
+                <button className="key" type="button" key={digit} disabled={locked} onClick={() => appendDigit(String(digit))}>{digit}</button>
+              ))}
+              <button className="key key--delete" type="button" disabled={locked} aria-label="Удалить последнюю цифру" onClick={deleteDigit}><DeleteIcon /></button>
+              <button className="key" type="button" disabled={locked} onClick={() => appendDigit("0")}>0</button>
+              <button className="key key--confirm" type="button" disabled={locked} aria-label="Проверить ответ" onClick={submitAnswer}><ConfirmIcon /></button>
+            </div>
+          </section>
+
+          <section className={`screen tables-screen${screen === "tables" ? " is-active" : ""}`} aria-labelledby="viewer-title">
+            <div className="viewer-intro">
+              <div className="viewer-intro__eyebrow">Шпаргалка · {gameModeLabel.toLowerCase()}</div>
+              <h2 id="viewer-title">Посмотреть таблицу</h2>
+              <p>Нажми на число и изучай примеры.</p>
+            </div>
+            <div className="viewer-picker" aria-label="Выбор таблицы для просмотра">
+              {ALL_TABLES.map((number) => (
+                <button className="viewer-chip" type="button" key={number} aria-pressed={viewerTable === number} onClick={() => selectViewerTable(number)}>
+                  {number}
+                </button>
+              ))}
+            </div>
+            <div className="table-view">
+              <div className="table-view__title">
+                <div className="table-view__badge">{viewerTable}</div>
+                <div className="table-view__copy">
+                  <strong>{mode === "multiplication" ? `Таблица на ${viewerTable}` : `Деление на ${viewerTable}`}</strong>
+                  <span>от 1 до 10 · без остатка</span>
+                </div>
+              </div>
+              <div className="facts-grid">
+                {facts.map((fact, index) => (
+                  <div className="fact is-highlight" key={fact.expression} style={{ animationDelay: `${index * 24}ms` }}>
+                    <span>{fact.expression}</span> = <strong>{fact.result}</strong>
+                  </div>
+                ))}
+              </div>
+            </div>
+            <footer className="made-for-dima">Сделано для Димы <span className="made-for-dima__heart" aria-hidden="true">♥</span></footer>
+          </section>
+
+          <section className={`screen result-screen${screen === "result" ? " is-active" : ""}`} aria-labelledby="result-title">
+            <div className="result-orbit"><div className="result-emoji">{resultWon ? "🏆" : "🛰️"}</div></div>
+            <div className="result-eyebrow">{resultWon ? "Миссия выполнена" : "Энергия закончилась"}</div>
+            <h2 id="result-title">{resultWon ? "Победа!" : "Попробуем ещё?"}</h2>
+            <p>
+              {resultWon
+                ? `Ты покорил ${mode === "multiplication" ? "умножение" : "деление без остатка"} и добрался до новой планеты.`
+                : "Маршрут почти пройден. Перезаряди кристаллы и попробуй снова."}
+            </p>
+            <div className="result-stats">
+              <div className="result-stat"><strong>{resultCorrect}</strong><span>правильных подряд</span></div>
+              <div className="result-stat"><strong>{formatTables()}</strong><span>{mode === "multiplication" ? "таблицы" : "делители"} в игре</span></div>
+            </div>
+            <div className="result-actions">
+              <button className="primary-button" type="button" onClick={startGame}>🔁 Играть ещё</button>
+              <button className="secondary-button" type="button" onClick={() => setScreen("menu")}>Главное меню</button>
+            </div>
+            <footer className="made-for-dima">Сделано для Димы <span className="made-for-dima__heart" aria-hidden="true">♥</span></footer>
+          </section>
+        </main>
+      </div>
+
+      <div className="fx-layer" aria-hidden="true">
+        {confettiPieces.map((piece) => (
+          <i
+            className="confetti"
+            key={piece.id}
+            style={{
+              left: piece.left,
+              top: piece.top,
+              background: piece.color,
+              animationDelay: piece.delay,
+              "--drift": piece.drift,
+              "--fall": piece.fall,
+              "--spin": piece.spin
+            } as CSSProperties}
+          />
+        ))}
+      </div>
+      <div className={`flash${flashKind ? ` is-${flashKind}` : ""}`} aria-hidden="true" />
+      <div className={`toast${toastVisible ? " is-visible" : ""}`} role="status">{toast}</div>
+    </>
+  );
+}
