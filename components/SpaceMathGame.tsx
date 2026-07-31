@@ -89,6 +89,79 @@ function ConfirmIcon() {
   );
 }
 
+function BrandRocketIcon() {
+  return (
+    <svg className="brand-rocket" viewBox="-2 -2 68 68" aria-hidden="true">
+      <defs>
+        <linearGradient id="rocket-body" x1="20" y1="12" x2="45" y2="49" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#fff" />
+          <stop offset=".28" stopColor="var(--violet-2)" />
+          <stop offset=".72" stopColor="var(--violet)" />
+          <stop offset="1" stopColor="#4c3c9b" />
+        </linearGradient>
+        <linearGradient id="rocket-wing" x1="15" y1="36" x2="48" y2="52" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#e8ffff" />
+          <stop offset=".42" stopColor="var(--cyan)" />
+          <stop offset="1" stopColor="#319fba" />
+        </linearGradient>
+        <linearGradient id="rocket-flame" x1="32" y1="49" x2="32" y2="63" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#fff4a8" />
+          <stop offset=".38" stopColor="var(--orange)" />
+          <stop offset="1" stopColor="#ff5578" stopOpacity=".15" />
+        </linearGradient>
+        <radialGradient id="rocket-window" cx="0" cy="0" r="1" gradientTransform="translate(29 25) rotate(49) scale(10)">
+          <stop stopColor="#f2ffff" />
+          <stop offset=".35" stopColor="var(--cyan)" />
+          <stop offset="1" stopColor="#3f55b6" />
+        </radialGradient>
+      </defs>
+
+      <g className="brand-rocket__ship" transform="rotate(45 32 32)">
+        <path
+          className="brand-rocket__flame brand-rocket__flame--outer"
+          fill="url(#rocket-flame)"
+          d="M25.5 49.3c-.8 5.8 1.6 10.7 6.5 14.2 4.9-3.5 7.3-8.4 6.5-14.2h-13Z"
+        />
+        <path
+          className="brand-rocket__flame brand-rocket__flame--inner"
+          fill="#fff7c8"
+          d="M29 50.5c-.3 3.8.7 6.7 3 9 2.3-2.3 3.3-5.2 3-9h-6Z"
+        />
+        <path
+          fill="url(#rocket-wing)"
+          stroke="#d7ffff"
+          strokeWidth="1.25"
+          strokeLinejoin="round"
+          d="M22.3 34.6c-5.6 3.4-8.6 8.9-8.4 15.4l12.8-4.4-4.4-11Zm19.4 0c5.6 3.4 8.6 8.9 8.4 15.4l-12.8-4.4 4.4-11Z"
+        />
+        <path
+          fill="url(#rocket-body)"
+          stroke="rgba(255,255,255,.88)"
+          strokeWidth="1.45"
+          strokeLinejoin="round"
+          d="M32 3.8C23.4 11.5 19.2 22 19.8 34.9c.4 7 3 13.1 7.1 18.2h10.2c4.1-5.1 6.7-11.2 7.1-18.2C44.8 22 40.6 11.5 32 3.8Z"
+        />
+        <path
+          fill="rgba(255,255,255,.3)"
+          d="M31.7 7.8c-4.7 6.5-7.2 14.7-7 24.8.1 5.2 1.5 10 4.1 14.3-1.3-9.9-.2-25.2 2.9-39.1Z"
+        />
+        <path
+          fill="none"
+          stroke="rgba(17,20,65,.35)"
+          strokeWidth="1"
+          d="M20.2 35.7h23.6M25.7 48.8h12.6"
+        />
+        <circle cx="32" cy="25.7" r="8.2" fill="rgba(12,18,59,.6)" stroke="rgba(255,255,255,.9)" strokeWidth="1.4" />
+        <circle cx="32" cy="25.7" r="5.9" fill="url(#rocket-window)" />
+        <ellipse cx="29.8" cy="23.6" rx="2.3" ry="1.5" fill="rgba(255,255,255,.8)" transform="rotate(-28 29.8 23.6)" />
+        <path fill="var(--cyan)" d="M28.5 49h7l-1.1 4.1h-4.8L28.5 49Z" />
+        <circle cx="25.2" cy="40.4" r=".9" fill="rgba(255,255,255,.72)" />
+        <circle cx="38.8" cy="40.4" r=".9" fill="rgba(255,255,255,.72)" />
+      </g>
+    </svg>
+  );
+}
+
 export default function SpaceMathGame() {
   const {
     mode,
@@ -153,7 +226,7 @@ export default function SpaceMathGame() {
   const [flashKind, setFlashKind] = useState<"" | "good" | "bad">("");
   const [confettiSeed, setConfettiSeed] = useState(0);
   const [heroAnimating, setHeroAnimating] = useState(false);
-  const [modeFlipping, setModeFlipping] = useState(false);
+  const [modeFlipPhase, setModeFlipPhase] = useState<"idle" | "out" | "in">("idle");
   const [soundAnimating, setSoundAnimating] = useState(false);
 
   const deckRef = useRef<Problem[]>([]);
@@ -439,17 +512,30 @@ export default function SpaceMathGame() {
   };
 
   const switchOperationMode = () => {
-    if (modeFlipping) return;
-    setModeFlipping(true);
-    playTone("start");
-    vibrate([20, 40, 20]);
-    later(() => {
-      const nextMode = mode === "multiplication" ? "division" : "multiplication";
+    if (modeFlipPhase !== "idle") return;
+
+    const nextMode = mode === "multiplication" ? "division" : "multiplication";
+    const finishSwitch = () => {
       setMode(nextMode);
       showToast(nextMode === "division" ? "Открыта миссия деления!" : "Возвращаемся к умножению!");
       setScreen("menu");
-    }, 340);
-    later(() => setModeFlipping(false), 760);
+    };
+
+    playTone("start");
+    vibrate([20, 40, 20]);
+
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      finishSwitch();
+      return;
+    }
+
+    setHeroAnimating(false);
+    setModeFlipPhase("out");
+    later(() => {
+      finishSwitch();
+      setModeFlipPhase("in");
+    }, 480);
+    later(() => setModeFlipPhase("idle"), 1060);
   };
 
   const activateHero = (now: number) => {
@@ -532,11 +618,7 @@ export default function SpaceMathGame() {
         <header className="app-header">
           <div className="brand" aria-label="Calc Dima">
             <div className="brand__mark" aria-hidden="true">
-              <svg viewBox="0 0 64 64">
-                <path fill="currentColor" d="M37.5 7.8c9.2 2 16.6 9.4 18.7 18.6-9.5 9.4-19.2 16.5-31.2 22l-9.4-9.4c5.5-12 12.6-21.7 21.9-31.2Zm4.2 10.7a6.3 6.3 0 1 0 0 12.6 6.3 6.3 0 0 0 0-12.6Z" />
-                <path fill="#66e9ff" d="m19.2 37.7 7.1 7.1-4.8 9.5-6.6-6.6 4.3-10Zm17.1-17.1 7.1 7.1-11 4.2-4.2-4.2 8.1-7.1Z" opacity=".9" />
-                <path fill="#ffbd6b" d="M14.4 43.5c-5.8 1.3-8.8 4.9-10.6 10.8 5.9-1.8 9.5-4.8 10.8-10.6l-.2-.2Z" />
-              </svg>
+              <BrandRocketIcon />
             </div>
             <div className="brand__copy">
               <div className="brand__name">Calc Dima</div>
@@ -574,7 +656,7 @@ export default function SpaceMathGame() {
           </div>
         </header>
 
-        <main className={`viewport${modeFlipping ? " is-mode-flipping" : ""}`}>
+        <main className={`viewport${modeFlipPhase === "idle" ? "" : ` is-mode-flipping-${modeFlipPhase}`}`}>
           <section className={`screen menu-screen${screen === "menu" ? " is-active" : ""}`} aria-labelledby="menu-title">
             <div
               className={`hero${heroAnimating ? " is-launching" : ""}`}
