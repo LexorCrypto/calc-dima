@@ -142,7 +142,7 @@ button{font:inherit}button:focus-visible{outline:3px solid rgba(102,233,255,.92)
 }
 @keyframes dima-heart{0%,100%{transform:scale(1)}45%{transform:scale(1.16)}}
 
-/* Optional nine-second challenge mode. */
+/* Optional twelve-second challenge mode. */
 .timed-mode-card{
   flex:0 0 auto;
   min-height:52px;
@@ -173,7 +173,7 @@ button{font:inherit}button:focus-visible{outline:3px solid rgba(102,233,255,.92)
   .timed-mode-card__copy small{font-size:7px}
 }
 
-/* Achievement collection and optional nine-second answer timer. */
+/* Achievement collection and optional twelve-second answer timer. */
 .achievement-dock{
   position:absolute;
   z-index:3;

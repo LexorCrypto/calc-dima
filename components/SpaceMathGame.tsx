@@ -42,7 +42,7 @@ const DIFFICULTIES: Record<DifficultyKey, { label: string; target: number }> = {
 const ALL_TABLES = [2, 3, 4, 5, 6, 7, 8, 9] as const;
 const MODE_FLIP_HALF_MS = 750;
 const MODE_FLIP_SETTLE_MS = MODE_FLIP_HALF_MS * 2 + 40;
-const TIMER_ZONE_MS = 3000;
+const TIMER_ZONE_MS = 4000;
 const QUESTION_TIMER_MS = TIMER_ZONE_MS * 3;
 
 const TONE_PATTERNS: Record<ToneName, ToneStep[]> = {
@@ -722,7 +722,7 @@ export default function SpaceMathGame() {
     playTone("tap");
     vibrate(10);
     showToast(nextTimedMode
-      ? "Режим на время включён: 9 секунд"
+      ? "Режим на время включён: 12 секунд"
       : "Режим на время выключен");
   };
 
@@ -874,7 +874,7 @@ export default function SpaceMathGame() {
                 <span className="timed-mode-card__icon" aria-hidden="true">⏱</span>
                 <span>
                   <strong id="timed-mode-title">Режим на время</strong>
-                  <small>{timedMode ? "9 секунд · по 3 секунды на зону" : "Без таймера по умолчанию"}</small>
+                  <small>{timedMode ? "12 секунд · по 4 секунды на зону" : "Без таймера по умолчанию"}</small>
                 </span>
               </div>
               <button
