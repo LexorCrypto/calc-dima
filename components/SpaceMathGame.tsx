@@ -27,6 +27,8 @@ const DIFFICULTIES: Record<DifficultyKey, { label: string; target: number }> = {
 };
 
 const ALL_TABLES = [2, 3, 4, 5, 6, 7, 8, 9] as const;
+const MODE_FLIP_HALF_MS = 750;
+const MODE_FLIP_SETTLE_MS = MODE_FLIP_HALF_MS * 2 + 40;
 
 const TONE_PATTERNS: Record<ToneName, ToneStep[]> = {
   tap: [[410, 0.05, 0, "sine", 0.018]],
@@ -515,9 +517,11 @@ export default function SpaceMathGame() {
     if (modeFlipPhase !== "idle") return;
 
     const nextMode = mode === "multiplication" ? "division" : "multiplication";
+    const announceSwitch = () => {
+      showToast(nextMode === "division" ? "Открыта миссия деления!" : "Возвращаемся к умножению!");
+    };
     const finishSwitch = () => {
       setMode(nextMode);
-      showToast(nextMode === "division" ? "Открыта миссия деления!" : "Возвращаемся к умножению!");
       setScreen("menu");
     };
 
@@ -526,6 +530,7 @@ export default function SpaceMathGame() {
 
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       finishSwitch();
+      announceSwitch();
       return;
     }
 
@@ -534,8 +539,11 @@ export default function SpaceMathGame() {
     later(() => {
       finishSwitch();
       setModeFlipPhase("in");
-    }, 480);
-    later(() => setModeFlipPhase("idle"), 1060);
+    }, MODE_FLIP_HALF_MS);
+    later(() => {
+      setModeFlipPhase("idle");
+      announceSwitch();
+    }, MODE_FLIP_SETTLE_MS);
   };
 
   const activateHero = (now: number) => {
