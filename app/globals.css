@@ -114,6 +114,7 @@ button{font:inherit}button:focus-visible{outline:3px solid rgba(102,233,255,.92)
 }
 .app[data-mode=division] .table-chip[aria-pressed=true],
 .app[data-mode=division] .viewer-chip[aria-pressed=true]{
+  color:#11172f;
   border-color:rgba(255,175,111,.62);
   background:linear-gradient(145deg,#fff7d6,var(--green),var(--cyan));
 }
