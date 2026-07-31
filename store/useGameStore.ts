@@ -51,6 +51,7 @@ type GameStore = {
   selectedTables: number[];
   viewerTable: number;
   sound: boolean;
+  timedMode: boolean;
   lives: number;
   streak: number;
   answer: string;
@@ -65,6 +66,7 @@ type GameStore = {
   setSelectedTables: (tables: number[]) => void;
   setViewerTable: (table: number) => void;
   setSound: (sound: boolean) => void;
+  setTimedMode: (timedMode: boolean) => void;
   setLives: (lives: number) => void;
   setStreak: (streak: number) => void;
   setAnswer: (answer: string | ((current: string) => string)) => void;
@@ -77,7 +79,7 @@ type GameStore = {
 
 type PersistedGameState = Pick<
   GameStore,
-  "mode" | "difficulty" | "selectedTables" | "viewerTable" | "sound" | "achievementStats"
+  "mode" | "difficulty" | "selectedTables" | "viewerTable" | "sound" | "timedMode" | "achievementStats"
 >;
 
 export const useGameStore = create<GameStore>()(
@@ -89,6 +91,7 @@ export const useGameStore = create<GameStore>()(
       selectedTables: [2, 3, 4, 5, 6, 7, 8, 9],
       viewerTable: 2,
       sound: true,
+      timedMode: false,
       lives: 3,
       streak: 0,
       answer: "",
@@ -103,6 +106,7 @@ export const useGameStore = create<GameStore>()(
       setSelectedTables: (selectedTables) => set({ selectedTables }),
       setViewerTable: (viewerTable) => set({ viewerTable }),
       setSound: (sound) => set({ sound }),
+      setTimedMode: (timedMode) => set({ timedMode }),
       setLives: (lives) => set({ lives }),
       setStreak: (streak) => set({ streak }),
       setAnswer: (answer) => set((state) => ({
@@ -125,6 +129,7 @@ export const useGameStore = create<GameStore>()(
         selectedTables: state.selectedTables,
         viewerTable: state.viewerTable,
         sound: state.sound,
+        timedMode: state.timedMode,
         achievementStats: state.achievementStats
       })
     }

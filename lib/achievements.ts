@@ -36,117 +36,127 @@ const capped = (current: number, target: number) => ({
 export const ACHIEVEMENTS: AchievementDefinition[] = [
   {
     id: "first-signal",
-    title: "Первый сигнал",
-    description: "Дай первый правильный ответ в любой миссии.",
-    congratulations: "Ты отправил свой первый правильный сигнал в космос!",
+    title: "Первый маршрут",
+    description: "Дай 10 правильных ответов в любых миссиях.",
+    congratulations: "Первый маршрут пройден — десять верных сигналов приняты!",
     rarity: "Обычная",
     reward: 100,
     image: firstSignalImage,
-    progress: (stats) => capped(stats.totalCorrect, 1)
+    progress: (stats) => capped(stats.totalCorrect, 10)
   },
   {
     id: "star-multiplier",
     title: "Звёздный множитель",
-    description: "Реши первый пример на умножение.",
-    congratulations: "Твоё умножение зажгло новую звезду!",
+    description: "Реши 25 примеров на умножение.",
+    congratulations: "Двадцать пять умножений зажгли целое созвездие!",
     rarity: "Обычная",
     reward: 200,
     image: starMultiplierImage,
-    progress: (stats) => capped(stats.multiplicationCorrect, 1)
+    progress: (stats) => capped(stats.multiplicationCorrect, 25)
   },
   {
     id: "division-master",
     title: "Мастер деления",
-    description: "Реши первый пример на деление.",
-    congratulations: "Ты разделил космический кристалл идеально поровну!",
+    description: "Реши 25 примеров на деление.",
+    congratulations: "Ты без остатка разделил двадцать пять космических кристаллов!",
     rarity: "Обычная",
     reward: 300,
     image: divisionMasterImage,
-    progress: (stats) => capped(stats.divisionCorrect, 1)
+    progress: (stats) => capped(stats.divisionCorrect, 25)
   },
   {
     id: "green-flash",
     title: "Зелёная вспышка",
-    description: "Пять раз ответь в зелёной зоне таймера.",
-    congratulations: "Ты быстрее светового сигнала — пять зелёных ответов!",
+    description: "В режиме на время дай 15 ответов в зелёной зоне.",
+    congratulations: "Пятнадцать молниеносных ответов — ты быстрее звёздного света!",
     rarity: "Редкая",
     reward: 400,
     image: greenFlashImage,
-    progress: (stats) => capped(stats.greenZoneCorrect, 5)
+    progress: (stats) => capped(stats.greenZoneCorrect, 15)
   },
   {
     id: "combo-engine",
     title: "Комбо-двигатель",
-    description: "Собери серию из пяти правильных ответов.",
-    congratulations: "Комбо-двигатель набрал полную мощность!",
+    description: "Собери серию из 20 правильных ответов без ошибки.",
+    congratulations: "Двадцать ответов подряд — комбо-двигатель вышел на полную мощность!",
     rarity: "Редкая",
     reward: 500,
     image: comboEngineImage,
-    progress: (stats) => capped(stats.bestStreak, 5)
+    progress: (stats) => capped(stats.bestStreak, 20)
   },
   {
     id: "multiplication-orbit",
     title: "Орбита умножения",
-    description: "Победи в одной миссии умножения.",
-    congratulations: "Орбита умножения покорена — корона твоя!",
+    description: "Победи в трёх миссиях умножения.",
+    congratulations: "Три миссии умножения завершены — орбита покорена!",
     rarity: "Редкая",
     reward: 600,
     image: multiplicationOrbitImage,
-    progress: (stats) => capped(stats.multiplicationWins, 1)
+    progress: (stats) => capped(stats.multiplicationWins, 3)
   },
   {
     id: "division-orbit",
     title: "Орбита деления",
-    description: "Победи в одной миссии деления.",
-    congratulations: "Ты стал командиром орбиты деления!",
+    description: "Победи в трёх миссиях деления.",
+    congratulations: "Три миссии деления завершены — ты командир этой орбиты!",
     rarity: "Эпическая",
     reward: 700,
     image: divisionOrbitImage,
-    progress: (stats) => capped(stats.divisionWins, 1)
+    progress: (stats) => capped(stats.divisionWins, 3)
   },
   {
     id: "crystal-shield",
     title: "Кристальный щит",
-    description: "Заверши миссию, сохранив все три жизни.",
-    congratulations: "Ракета прошла маршрут без единой царапины!",
+    description: "Трижды заверши миссию, сохранив все три жизни.",
+    congratulations: "Три идеальных полёта — кристальный щит стал несокрушимым!",
     rarity: "Эпическая",
     reward: 800,
     image: crystalShieldImage,
-    progress: (stats) => capped(stats.perfectWins, 1)
+    progress: (stats) => capped(stats.perfectWins, 3)
   },
   {
     id: "galactic-atlas",
     title: "Галактический атлас",
-    description: "Дай верный ответ по каждой таблице 2–9 в обоих режимах.",
-    congratulations: "Все шестнадцать маршрутов нанесены на галактическую карту!",
+    description: "Реши 200 примеров и открой все таблицы 2–9 в обоих режимах.",
+    congratulations: "Двести примеров и все шестнадцать маршрутов нанесены на карту!",
     rarity: "Эпическая",
     reward: 900,
     image: galacticAtlasImage,
-    progress: (stats) => capped(
-      stats.multiplicationTables.length + stats.divisionTables.length,
-      16
-    )
+    progress: (stats) => capped(Math.floor(Math.min(
+      stats.totalCorrect / 200,
+      (stats.multiplicationTables.length + stats.divisionTables.length) / 16
+    ) * 100), 100)
   },
   {
     id: "double-crown",
     title: "Двойная корона",
-    description: "Победи сложный режим в умножении и делении.",
-    congratulations: "Ты покорил обе математические галактики!",
+    description: "Дважды победи сложный режим в умножении и дважды — в делении.",
+    congratulations: "По две сложные победы в обеих галактиках — двойная корона твоя!",
     rarity: "Легендарная",
     reward: 1000,
     image: doubleCrownImage,
     progress: (stats) => capped(
-      Number(stats.hardMultiplicationWins > 0) + Number(stats.hardDivisionWins > 0),
-      2
+      Math.min(stats.hardMultiplicationWins, 2) + Math.min(stats.hardDivisionWins, 2),
+      4
     )
   }
 ];
+
+export const getAchievementProgress = (
+  achievement: AchievementDefinition,
+  stats: AchievementStats
+) => {
+  const progress = achievement.progress(stats);
+  return stats.claimedAchievementIds?.includes(achievement.id)
+    ? { current: progress.target, target: progress.target }
+    : progress;
+};
 
 export const isAchievementUnlocked = (
   achievement: AchievementDefinition,
   stats: AchievementStats
 ) => {
-  const progress = achievement.progress(stats);
+  const progress = getAchievementProgress(achievement, stats);
   return progress.current >= progress.target;
 };
 

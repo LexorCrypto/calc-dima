@@ -142,7 +142,38 @@ button{font:inherit}button:focus-visible{outline:3px solid rgba(102,233,255,.92)
 }
 @keyframes dima-heart{0%,100%{transform:scale(1)}45%{transform:scale(1.16)}}
 
-/* Achievement collection and six-second answer timer. */
+/* Optional nine-second challenge mode. */
+.timed-mode-card{
+  flex:0 0 auto;
+  min-height:52px;
+  padding:8px 11px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  border:1px solid var(--line);
+  border-radius:18px;
+  background:rgba(10,14,48,.58);
+  box-shadow:inset 0 1px rgba(255,255,255,.035);
+  transition:border-color .2s ease,background .2s ease,box-shadow .2s ease;
+}
+.timed-mode-card.is-active{border-color:rgba(114,240,186,.46);background:linear-gradient(135deg,rgba(114,240,186,.11),rgba(102,233,255,.055));box-shadow:inset 0 1px rgba(255,255,255,.07),0 8px 20px rgba(49,220,180,.08)}
+.timed-mode-card__copy{min-width:0;display:flex;align-items:center;gap:9px}
+.timed-mode-card__copy>span:last-child{min-width:0}
+.timed-mode-card__icon{width:30px;height:30px;flex:0 0 30px;display:grid;place-items:center;border-radius:10px;color:var(--cyan);background:rgba(102,233,255,.1);font-size:16px}
+.timed-mode-card__copy strong{display:block;font-size:11px;font-weight:950}
+.timed-mode-card__copy small{display:block;margin-top:2px;color:var(--muted);font-size:8px;font-weight:800;white-space:nowrap}
+.timed-mode-switch{position:relative;width:48px;height:28px;flex:0 0 48px;padding:0;border:1px solid rgba(255,255,255,.13);border-radius:999px;background:rgba(255,255,255,.08);box-shadow:inset 0 2px 7px rgba(0,0,0,.24);cursor:pointer;transition:border-color .2s ease,background .2s ease}
+.timed-mode-switch span{position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;background:#aeb3c9;box-shadow:0 3px 8px rgba(0,0,0,.35);transition:transform .24s cubic-bezier(.2,.8,.3,1),background .2s ease}
+.timed-mode-switch[aria-checked=true]{border-color:rgba(114,240,186,.68);background:linear-gradient(90deg,rgba(114,240,186,.48),rgba(102,233,255,.55))}
+.timed-mode-switch[aria-checked=true] span{background:#f3fffb;transform:translateX(20px)}
+@media(max-height:720px){
+  .timed-mode-card{min-height:43px;padding:6px 9px;border-radius:15px}
+  .timed-mode-card__icon{width:26px;height:26px;flex-basis:26px;font-size:14px}
+  .timed-mode-card__copy small{font-size:7px}
+}
+
+/* Achievement collection and optional nine-second answer timer. */
 .achievement-dock{
   position:absolute;
   z-index:3;

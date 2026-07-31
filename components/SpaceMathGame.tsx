@@ -21,6 +21,7 @@ import {
   ACHIEVEMENTS,
   type AchievementDefinition,
   claimAchievementPrize,
+  getAchievementProgress,
   getUnlockedAchievements,
   isAchievementClaimed,
   isAchievementUnlocked,
@@ -41,7 +42,8 @@ const DIFFICULTIES: Record<DifficultyKey, { label: string; target: number }> = {
 const ALL_TABLES = [2, 3, 4, 5, 6, 7, 8, 9] as const;
 const MODE_FLIP_HALF_MS = 750;
 const MODE_FLIP_SETTLE_MS = MODE_FLIP_HALF_MS * 2 + 40;
-const QUESTION_TIMER_MS = 6000;
+const TIMER_ZONE_MS = 3000;
+const QUESTION_TIMER_MS = TIMER_ZONE_MS * 3;
 
 const TONE_PATTERNS: Record<ToneName, ToneStep[]> = {
   tap: [[410, 0.05, 0, "sine", 0.018]],
@@ -185,6 +187,7 @@ export default function SpaceMathGame() {
     selectedTables,
     viewerTable,
     sound,
+    timedMode,
     lives,
     streak,
     answer,
@@ -199,6 +202,7 @@ export default function SpaceMathGame() {
     setSelectedTables,
     setViewerTable,
     setSound,
+    setTimedMode,
     setLives,
     setStreak,
     setAnswer,
@@ -214,6 +218,7 @@ export default function SpaceMathGame() {
     selectedTables: state.selectedTables,
     viewerTable: state.viewerTable,
     sound: state.sound,
+    timedMode: state.timedMode,
     lives: state.lives,
     streak: state.streak,
     answer: state.answer,
@@ -228,6 +233,7 @@ export default function SpaceMathGame() {
     setSelectedTables: state.setSelectedTables,
     setViewerTable: state.setViewerTable,
     setSound: state.setSound,
+    setTimedMode: state.setTimedMode,
     setLives: state.setLives,
     setStreak: state.setStreak,
     setAnswer: state.setAnswer,
@@ -328,9 +334,9 @@ export default function SpaceMathGame() {
     () => getUnlockedAchievements(achievementStats),
     [achievementStats]
   );
-  const timerZone = questionTimeLeft > 4000
+  const timerZone = questionTimeLeft > TIMER_ZONE_MS * 2
     ? "green"
-    : questionTimeLeft > 2000
+    : questionTimeLeft > TIMER_ZONE_MS
       ? "yellow"
       : "gray";
   const timerProgress = Math.max(0, Math.min(100, (questionTimeLeft / QUESTION_TIMER_MS) * 100));
@@ -491,7 +497,7 @@ export default function SpaceMathGame() {
         mode,
         table: practicedTable,
         streak: nextStreak,
-        greenZone: answerTime <= 2000
+        greenZone: timedMode && answerTime <= TIMER_ZONE_MS
       }));
       setStreak(nextStreak);
       setResultCorrect(nextStreak);
@@ -520,7 +526,7 @@ export default function SpaceMathGame() {
     later(() => setFlashKind(""), 620);
     if (nextLives <= 0) later(() => finishGame(false, 0), 980);
     else later(nextQuestion, 980);
-  }, [answer, current, finishGame, later, lives, locked, mode, nextQuestion, playTone, setLives, setLocked, setResultCorrect, setStreak, showToast, streak, target, updateAchievementProgress]);
+  }, [answer, current, finishGame, later, lives, locked, mode, nextQuestion, playTone, setLives, setLocked, setResultCorrect, setStreak, showToast, streak, target, timedMode, updateAchievementProgress]);
 
   const appendDigit = useCallback((digit: string) => {
     if (locked) return;
@@ -546,6 +552,7 @@ export default function SpaceMathGame() {
       screen !== "game"
       || !current
       || locked
+      || !timedMode
       || achievementsOpen
       || achievementCelebration
     ) {
@@ -563,7 +570,7 @@ export default function SpaceMathGame() {
     }, 50);
 
     return () => window.clearInterval(timer);
-  }, [achievementCelebration, achievementsOpen, current, locked, screen]);
+  }, [achievementCelebration, achievementsOpen, current, locked, screen, timedMode]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -709,6 +716,16 @@ export default function SpaceMathGame() {
     if (nextSound) playTone("tap", true);
   };
 
+  const toggleTimedMode = () => {
+    const nextTimedMode = !timedMode;
+    setTimedMode(nextTimedMode);
+    playTone("tap");
+    vibrate(10);
+    showToast(nextTimedMode
+      ? "Режим на время включён: 9 секунд"
+      : "Режим на время выключен");
+  };
+
   const selectViewerTable = (number: number) => {
     setViewerTable(number);
     playTone("tap");
@@ -748,7 +765,9 @@ export default function SpaceMathGame() {
   const claimedAchievementsCount = ACHIEVEMENTS.filter((achievement) => (
     isAchievementClaimed(achievement, achievementStats)
   )).length;
-  const selectedAchievementProgress = selectedAchievement?.progress(achievementStats);
+  const selectedAchievementProgress = selectedAchievement
+    ? getAchievementProgress(selectedAchievement, achievementStats)
+    : undefined;
   const selectedAchievementUnlocked = selectedAchievement
     ? isAchievementUnlocked(selectedAchievement, achievementStats)
     : false;
@@ -850,6 +869,26 @@ export default function SpaceMathGame() {
               </div>
             </section>
 
+            <section className={`timed-mode-card${timedMode ? " is-active" : ""}`} aria-labelledby="timed-mode-title">
+              <div className="timed-mode-card__copy">
+                <span className="timed-mode-card__icon" aria-hidden="true">⏱</span>
+                <span>
+                  <strong id="timed-mode-title">Режим на время</strong>
+                  <small>{timedMode ? "9 секунд · по 3 секунды на зону" : "Без таймера по умолчанию"}</small>
+                </span>
+              </div>
+              <button
+                className="timed-mode-switch"
+                type="button"
+                role="switch"
+                aria-checked={timedMode}
+                aria-label={timedMode ? "Выключить режим на время" : "Включить режим на время"}
+                onClick={toggleTimedMode}
+              >
+                <span />
+              </button>
+            </section>
+
             <section className="option-card" aria-labelledby="tables-title">
               <div className="option-head">
                 <div className="option-title" id="tables-title"><span className="option-title__icon">{modeCopy.symbol}</span> {modeCopy.tablesTitle}</div>
@@ -933,7 +972,9 @@ export default function SpaceMathGame() {
               </div>
               <div className="meta-block meta-block--right">
                 <div className="meta-label">Режим</div>
-                <div className="meta-value">{DIFFICULTIES[difficulty].label} · {target}</div>
+                <div className="meta-value">
+                  {DIFFICULTIES[difficulty].label} · {target}{timedMode ? " · ⏱" : ""}
+                </div>
               </div>
             </div>
 
@@ -947,21 +988,23 @@ export default function SpaceMathGame() {
 
             <div className={`question-card ${questionState}`}>
               <div className="question-label">Реши пример · {gameModeLabel.toLowerCase()}</div>
-              <div
-                className={`question-timer is-${timerZone}`}
-                aria-label={`${timerZoneLabel}. Осталось ${(questionTimeLeft / 1000).toFixed(1)} секунды`}
-              >
-                <div className="question-timer__copy">
-                  <span>{timerZoneLabel}</span>
-                  <strong>{(questionTimeLeft / 1000).toFixed(1)} с</strong>
+              {timedMode && (
+                <div
+                  className={`question-timer is-${timerZone}`}
+                  aria-label={`${timerZoneLabel}. Осталось ${(questionTimeLeft / 1000).toFixed(1)} секунды`}
+                >
+                  <div className="question-timer__copy">
+                    <span>{timerZoneLabel}</span>
+                    <strong>{(questionTimeLeft / 1000).toFixed(1)} с</strong>
+                  </div>
+                  <div className="question-timer__track" aria-hidden="true">
+                    <div
+                      className="question-timer__fill"
+                      style={{ "--timer-progress": `${timerProgress}%` } as CSSProperties}
+                    />
+                  </div>
                 </div>
-                <div className="question-timer__track" aria-hidden="true">
-                  <div
-                    className="question-timer__fill"
-                    style={{ "--timer-progress": `${timerProgress}%` } as CSSProperties}
-                  />
-                </div>
-              </div>
+              )}
               <div className="equation">
                 <span>{current?.left ?? 4}</span>
                 <span className="equation__times">{current?.operator ?? modeCopy.symbol}</span>
@@ -1142,7 +1185,7 @@ export default function SpaceMathGame() {
             ) : (
               <div className="achievement-grid">
                 {ACHIEVEMENTS.map((achievement) => {
-                  const achievementProgress = achievement.progress(achievementStats);
+                  const achievementProgress = getAchievementProgress(achievement, achievementStats);
                   const unlocked = isAchievementUnlocked(achievement, achievementStats);
                   const claimed = isAchievementClaimed(achievement, achievementStats);
                   const percent = Math.min(
